@@ -4,6 +4,7 @@
 import nextcord
 from nextcord import Interaction
 from managers.user_manager import User, UserManager
+from features.reward_log import RewardLog, REWARD_LOG_CHANNEL_ID
 
 class ItemRewardAllocator:
     """
@@ -16,7 +17,7 @@ class ItemRewardAllocator:
         method: 需要印在log_embed上的字 例如: "XXX買了" "XXX抽到了"
         interaction: discord interaction
     """
-    LOG_CHANNEL_ID = 1183431186161340466
+    LOG_CHANNEL_ID = REWARD_LOG_CHANNEL_ID
     ACTIONS = {
             "陽壽": "fortune",
             "鮭魚幣": "coin"
@@ -83,8 +84,11 @@ class ItemRewardAllocator:
     async def send_log_message(self, items: list[str]) -> None:
         name = self.interaction.user.display_name
 
-        embed = nextcord.Embed(
-            title = f"{name} {self.method}：",
-            description = "\n".join(item for item in items)
+        embed = RewardLog.build_embed(
+            name,
+            items,
+            source=self.method
         )
-        await self.bot.get_channel(self.LOG_CHANNEL_ID).send(embed = embed)
+        channel = await RewardLog.get_log_channel(self.bot)
+        if channel:
+            await channel.send(embed = embed)

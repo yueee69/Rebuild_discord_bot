@@ -12,12 +12,17 @@ class Driver:
     """
     @staticmethod
     def norm_pool(userData: object, times: int):
+        view, _ = Driver.norm_pool_with_prizes(userData, times)
+        return view
+
+    @staticmethod
+    def norm_pool_with_prizes(userData: object, times: int):
         pool = gacha_resource.NormPool()
         status, message, times = pool.check_resource(userData, times)
 
         view = view_constructor.Constructor.handle_error(status, message)
         if view:
-            return view
+            return view, []
 
         userLotteryData = LotteryStateManager().get(userData.user_id)
 
@@ -25,7 +30,7 @@ class Driver:
         dump_items.Norm_pool().dump_items(prize, userData)
         pool.deduct_fortune(userData, times)
 
-        return view_constructor.Constructor.compelete(prize)
+        return view_constructor.Constructor.compelete(prize), prize
     
     @staticmethod
     def item_pool(userData: object, times: int):

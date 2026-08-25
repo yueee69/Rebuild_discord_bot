@@ -10,7 +10,7 @@ class RankSelect(nextcord.ui.Select):
             nextcord.SelectOption(label="鮭魚幣排行榜", value="coin"),
             nextcord.SelectOption(label="空氣排行榜", value="air"),
         ]
-        super().__init__(placeholder="點我選擇排行種類！", options=options)
+        super().__init__(placeholder="點我選擇排行種類！", options=options, custom_id="rank_select")
 
     async def callback(self, interaction: Interaction):
         await RankSelectHandler.get_components(interaction, self.values[0])

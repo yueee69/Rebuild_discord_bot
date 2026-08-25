@@ -121,7 +121,7 @@ class Item_pool_components:
         embed.set_thumbnail(url="https://cdn.discordapp.com/emojis/747551295489179778.gif")
         for item in prizes:
             prize = getattr(item, "prize", item)
-            embed.add_field(name=f"🎁 {prize}", value="", inline=False)
+            embed.add_field(name=f"🎁 {prize}", value="\u200b", inline=False)
         return BASIC_VIEW.views(embed=embed)
     
 class Result:
@@ -131,5 +131,5 @@ class Result:
         embed.set_thumbnail(url="https://cdn.discordapp.com/emojis/747551295489179778.gif")
         for item in prizes:
             prize = getattr(item, "prize", item)
-            embed.add_field(name = prize, value = '', inline = False)
+            embed.add_field(name = prize, value = "\u200b", inline = False)
         return BASIC_VIEW.views(embed = embed)

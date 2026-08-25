@@ -8,7 +8,7 @@ from events.impl.daily_event import DailyEvent
 class Discord_Event(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
-        self.message_event = message_event.MessageEvent()
+        self.message_event = message_event.MessageEvent(bot)
         self.voice_coin_activity = VoiceCoinActivity(bot)
         self.daily_event = DailyEvent()
         self.voice_reward_loop.start()

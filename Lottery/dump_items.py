@@ -30,7 +30,6 @@ class Item_pool(Dump_items):
     這裡先寫邏輯，後續再改成策略/工廠模式
     """
     def dump_items(self, prizes: list, userData: object):
-        HistoryManager().append_items(userData.user_id, prizes, pool="item_pool")
         itemData = ItemManager().get_user(userData.user_id)
         item_pools_trans ={
         "迴轉卡":"trans",

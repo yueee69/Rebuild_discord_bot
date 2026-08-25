@@ -34,7 +34,9 @@ def example_main():
 
 
 def main() -> int:
-    add_user_coin(579618807237312512, 100000)
+    set_user_coin(579618807237312512, 123456)
+    set_user_fortune(579618807237312512, 123456)
+    
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(

@@ -13,3 +13,8 @@ class Driver:
 
     def get(self, pool: str, user: object, times: int) -> BASIC_VIEW:
         return self.drivers.get(pool, None)(user, times)
+
+    def get_with_prizes(self, pool: str, user: object, times: int) -> tuple[BASIC_VIEW, list]:
+        if pool == "norm_pool":
+            return self.BASIC_PATH.norm_pool_with_prizes(user, times)
+        return self.get(pool, user, times), []

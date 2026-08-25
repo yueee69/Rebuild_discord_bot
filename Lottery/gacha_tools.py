@@ -24,7 +24,7 @@ class Lottery(ABC):
 
 class Norm_pool(Lottery):
     def __init__(self):
-        self.percent = {"一般": 90, "普通": 9, "大獎": 1}
+        self.percent = {"一般": 905, "普通": 90, "大獎": 5}
         self.prize_pools = {
             "普通": {
                 "空氣": 35,
@@ -45,14 +45,9 @@ class Norm_pool(Lottery):
                 "75萬眾神幣": 10
             },
             "大獎": {
-                "500萬眾神幣:star:": 15,
-                "免費附魔一次:star:": 35,
-                "暗黑之書/徒手書/詩人書/忍書 四選一:star:": 35,
-                "紅色王石任選:star:": 2,
-                "綠色王石任選:star:": 5,
-                "王石任選:star:": 1,
-                "紫色王石任選:star:": 2,
-                "黃色王石任選:star:": 5
+                "500萬眾神幣:star:": 25,
+                "免費附魔一次:star:": 45,
+                "暗黑之書/徒手書/詩人書/忍書 四選一:star:": 15
             }
         }
 
@@ -139,5 +134,3 @@ class Xtal_pool(Lottery):
         weigths = list(xtal_Probability_Data[0].values())
         prizes = random.choices(item_list, weights = weigths, k = times)
         return prizes
-
-

@@ -13,7 +13,10 @@ class Select_view:
 
     def get_components(self, data: object) -> BASIC_VIEW:
         """返回要不要顯示顏色的選項"""
-        return BASIC_VIEW.views(view = ColorSelectView(self.random_choice, data))
+        return BASIC_VIEW.views(
+            view = ColorSelectView(self.random_choice, data),
+            content = "請選擇是否顯示顏色。"
+        )
 
 
 class ColorSelectView(View):

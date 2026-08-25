@@ -188,6 +188,7 @@ class DiaryPlanSelect(nextcord.ui.Select):
         ]
         super().__init__(
             placeholder=f"選擇日記方案",
+            custom_id=f"character_exp_diary_plan_select_{chunk_index}",
             min_values=1,
             max_values=1,
             options=options,
