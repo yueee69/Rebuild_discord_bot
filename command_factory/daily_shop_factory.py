@@ -43,7 +43,7 @@ class Page:
         if await InteractionValidator().check_authorization(before_interaction, interaction):
             idx = int(interaction.data["custom_id"])
             item = Tool.get_item(idx)
-            user = Tool.get_user(interaction.user.id)
+            user = Tool.get_user(before_interaction.user.id)
 
             enough, button_name = Tool.get_button_info(user, item)
             context = ConfirmContext(
@@ -53,7 +53,7 @@ class Page:
                 price = item.price,
                 enough = enough,
                 button_name = button_name,
-                interaction = interaction
+                interaction = before_interaction
             )
             comp = Tool.get_buy_confirm_page(context)
             await daily_shop_callback.Message.edit(interaction, comp)
@@ -67,9 +67,10 @@ class Page:
             """
             這裡再做一次判斷是為了用戶卡embed
             """
+            purchaser_id = context.interaction.user.id
             shop_manager = DailyShopManager()
             item: DailyShopData = Tool.get_item(context.index)
-            if shop_manager.user_has_purchased_today(interaction.user.id):
+            if shop_manager.user_has_purchased_today(purchaser_id):
                 comp = daily_shop_views.ConfirmYes(context).error_page("你今天已經購買過每日商店商品了，請明天再來。")
                 await daily_shop_callback.Message.edit(interaction, comp)
                 return
@@ -85,7 +86,7 @@ class Page:
                 await daily_shop_callback.Message.edit(interaction, comp)
                 return
 
-            reserve_status = shop_manager.reserve_daily_purchase(interaction.user.id, context.index)
+            reserve_status = shop_manager.reserve_daily_purchase(purchaser_id, context.index)
             if reserve_status == "already_purchased":
                 comp = daily_shop_views.ConfirmYes(context).error_page("你今天已經購買過每日商店商品了，請明天再來。")
                 await daily_shop_callback.Message.edit(interaction, comp)
@@ -104,9 +105,9 @@ class Page:
             await daily_shop_callback.Message.edit(interaction, comp)
             await ItemRewardAllocator(
                 items = [context.item.item],
-                user_id = interaction.user.id,
+                user_id = purchaser_id,
                 method = "買了",
-                interaction = interaction
+                interaction = context.interaction
             ).apply()
 
 

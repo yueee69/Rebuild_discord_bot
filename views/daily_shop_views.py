@@ -3,6 +3,7 @@ from nextcord.ui import View, Button
 from nextcord import Embed, Interaction
 
 from utils.general import Toolkit
+from utils.interaction_validator import InteractionValidator
 from .BASIC_VIEW import BASIC_VIEW
 from .ERROR import Error
 from command_factory import daily_shop_factory
@@ -114,6 +115,9 @@ class MainShopView(View):
             button.callback = self.callback
             self.add_item(button)
 
+    async def interaction_check(self, interaction: Interaction) -> bool:
+        return await InteractionValidator.check_authorization(self.interaction, interaction)
+
     async def callback(self, interaction: Interaction):
         await daily_shop_factory.Page.confirm_buy_goods(interaction, self.interaction)
 
@@ -139,6 +143,9 @@ class ConfirmBuyView(View):
         self.buy_button = Button(label = self.button_label, style = buy_button_style, disabled = not self.user_has_enough)
         self.buy_button.callback = self.on_confirm
         self.add_item(self.buy_button)  
+
+    async def interaction_check(self, interaction: Interaction) -> bool:
+        return await InteractionValidator.check_authorization(self.interaction, interaction)
 
     async def on_confirm(self, interaction: Interaction):
         await daily_shop_factory.Page.confirm_yes(interaction, self.interaction, self.context)
