@@ -7,15 +7,22 @@ from features.reward_log import RewardLog
 class Main_handler:
     @staticmethod
     async def result(interaction: Interaction, pool: str, user: object, times: int):
+        if not interaction.response.is_done():
+            await interaction.response.defer(with_message=True)
+
         comp, prizes = Driver().get_with_prizes(pool, user, times)
         embed, view, ephemeral, content = comp
 
-        await interaction.response.send_message(
-            ephemeral=ephemeral, 
+        kwargs = {
             **({"embed": embed} if embed else {}),
             **({"view": view} if view else {}),
             **({"content": content} if content else {})
-        )
+        }
+
+        if interaction.response.is_done():
+            await interaction.followup.send(ephemeral=ephemeral, **kwargs)
+        else:
+            await interaction.response.send_message(ephemeral=ephemeral, **kwargs)
 
         if pool == "norm_pool" and prizes:
             await LotteryLogSender(interaction).send(prizes)

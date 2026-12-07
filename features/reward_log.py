@@ -1,5 +1,9 @@
+import asyncio
+import os
 import re
+import time
 from collections import Counter
+from datetime import datetime
 
 import nextcord
 
@@ -7,6 +11,10 @@ import nextcord
 REWARD_LOG_GUILD_ID = 988729128121430036
 REWARD_LOG_CHANNEL_ID = 1183431186161340466
 REWARD_LOG_COMMAND_USER_ID = 579618807237312512
+REWARD_LOG_HISTORY_LIMIT = int(os.getenv("REWARD_LOG_HISTORY_LIMIT", "0"))
+REWARD_LOG_HISTORY_AFTER = datetime.fromisoformat(
+    os.getenv("REWARD_LOG_HISTORY_AFTER", "2026-05-01T00:00:00+08:00")
+)
 
 
 class RewardLog:
@@ -101,14 +109,29 @@ class RewardLog:
 class RewardLogStats:
     def __init__(self, bot):
         self.bot = bot
+        self.scanned_count = 0
+        self.matched_count = 0
 
     async def collect(self) -> dict[str, list[str]]:
         channel = await RewardLog.get_log_channel(self.bot)
         if channel is None:
             return {}
 
+        started_at = time.perf_counter()
         grouped_items: dict[str, list[str]] = {}
-        async for message in channel.history(limit=None, oldest_first=True):
+        history_limit = REWARD_LOG_HISTORY_LIMIT or None
+        async for message in channel.history(
+            limit=history_limit,
+            after=REWARD_LOG_HISTORY_AFTER,
+            oldest_first=True,
+        ):
+            self.scanned_count += 1
+            if self.scanned_count % 100 == 0:
+                await asyncio.sleep(0)
+            if self.scanned_count % 1000 == 0:
+                elapsed = time.perf_counter() - started_at
+                print(f"(reward-log-stats) scanned {self.scanned_count} messages in {elapsed:.1f}s")
+
             if not message.embeds:
                 continue
             bot_user = getattr(self.bot, "user", None)
@@ -119,7 +142,15 @@ class RewardLogStats:
                 user_name, items = RewardLog.parse_embed(embed)
                 if not user_name or not items:
                     continue
+                self.matched_count += 1
                 grouped_items.setdefault(user_name, []).extend(items)
+
+        elapsed = time.perf_counter() - started_at
+        print(
+            f"(reward-log-stats) finished: scanned={self.scanned_count}, "
+            f"matched={self.matched_count}, elapsed={elapsed:.1f}s, "
+            f"limit={history_limit or 'none'}, after={REWARD_LOG_HISTORY_AFTER.isoformat()}"
+        )
 
         return {
             user_name: RewardLog.summarize_items(items)

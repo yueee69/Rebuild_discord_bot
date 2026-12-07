@@ -25,24 +25,30 @@ class Lottery(Cog_Extension):
             },
             required=True
         )):
+        if pool != "norm_pool" and not interaction.response.is_done():
+            await interaction.response.defer(with_message=True)
+
         user, status = user_manager.UserManager().get_user(interaction.user.id)
         components = global_views.UserCallback.get_Components(
             status,
             await get_components.lottery_views(pool, interaction, user)
         )
 
-        if not interaction.response.is_done():
-            if isinstance(components, tuple):
-                embed, view, ephemeral, content = components
-                await interaction.response.send_message(
-                ephemeral=ephemeral, 
+        if isinstance(components, tuple):
+            embed, view, ephemeral, content = components
+            kwargs = {
                 **({"embed": embed} if embed else {}),
                 **({"view": view} if view else {}),
                 **({"content": content} if content else {})
-            )
-                
+            }
+            if interaction.response.is_done():
+                await interaction.followup.send(ephemeral=ephemeral, **kwargs)
             else:
-                await interaction.response.send_modal(components)         
+                await interaction.response.send_message(ephemeral=ephemeral, **kwargs)
+            return
+
+        if not interaction.response.is_done():
+            await interaction.response.send_modal(components)
 
 def setup(bot):
     bot.add_cog(Lottery(bot))

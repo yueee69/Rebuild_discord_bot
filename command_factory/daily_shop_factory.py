@@ -15,6 +15,11 @@ from utils import Buytools
 
 class Page:
     @staticmethod
+    async def _defer_if_needed(interaction: Interaction):
+        if not interaction.response.is_done():
+            await interaction.response.defer()
+
+    @staticmethod
     async def menu(interaction: Interaction):
         """
         第一次打開指令時機器人回復的主頁面
@@ -32,6 +37,7 @@ class Page:
         按返回按紐時回到主頁面
         """
         if await InteractionValidator().check_authorization(before_interaction, interaction):
+            await Page._defer_if_needed(interaction)
             comp = Tool.get_main_page(interaction)
             await daily_shop_callback.Message.edit(interaction, comp) 
 
@@ -41,6 +47,7 @@ class Page:
         編輯訊息，從主頁面跳到確認用戶購買商品
         """
         if await InteractionValidator().check_authorization(before_interaction, interaction):
+            await Page._defer_if_needed(interaction)
             idx = int(interaction.data["custom_id"])
             item = Tool.get_item(idx)
             user = Tool.get_user(before_interaction.user.id)
@@ -64,6 +71,7 @@ class Page:
         用戶按了"購買"按鈕
         """
         if await InteractionValidator().check_authorization(before_interaction, interaction):
+            await Page._defer_if_needed(interaction)
             """
             這裡再做一次判斷是為了用戶卡embed
             """

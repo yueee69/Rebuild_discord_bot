@@ -6,18 +6,29 @@ class Message:
     @staticmethod
     async def send(interaction: Interaction, comp: BASIC_VIEW):
         embed, view, ephemeral, content = comp
-        await interaction.response.send_message(
-                ephemeral = ephemeral,
-                **({"embed": embed} if embed else {}),
-                **({"view": view} if view else {}),
-                **({"content": content} if content else {})
-            )
+        kwargs = {
+            **({"embed": embed} if embed else {}),
+            **({"view": view} if view else {}),
+            **({"content": content} if content else {})
+        }
+
+        if interaction.response.is_done():
+            await interaction.followup.send(ephemeral=ephemeral, **kwargs)
+            return
+
+        await interaction.response.send_message(ephemeral=ephemeral, **kwargs)
 
     @staticmethod
     async def edit(interaction: Interaction, comp: BASIC_VIEW):
         embed, view, ephemeral, content = comp
-        await interaction.response.edit_message(
-                **({"embed": embed} if embed else {}),
-                **({"view": view} if view else {}),
-                **({"content": content} if content else {})
-            )
+        kwargs = {
+            **({"embed": embed} if embed else {}),
+            **({"view": view} if view else {}),
+            **({"content": content} if content else {})
+        }
+
+        if interaction.response.is_done():
+            await interaction.edit_original_message(**kwargs)
+            return
+
+        await interaction.response.edit_message(**kwargs)

@@ -34,6 +34,7 @@ class ColorSelect(Select):
         nextcord.SelectOption(label = "隨便", value = random_choice, description = "隨便。")
     ]
         super().__init__(placeholder = "你要不要顯示顏色？", options = self.DISPLAY_COLOR)
+        self.custom_id = "assign_role_display_color"
         
     async def callback(self, interaction: Interaction):
         await assign_role_callback.SelectHandler.select_color(interaction, self.data)

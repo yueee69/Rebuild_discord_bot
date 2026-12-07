@@ -22,6 +22,9 @@ class Assign_role(Cog_Extension):
         role: nextcord.Role = SlashOption(name = "身分組", description = "選擇一個身分組！")
         ):
 
+        if not interaction.response.is_done():
+            await interaction.response.defer(with_message=True)
+
         data = assign_role_callback.State_manager(
             target = user, 
             role = role, 
@@ -35,12 +38,16 @@ class Assign_role(Cog_Extension):
             await assign_role_callback.SelectHandler().get_components(data)
         )
 
-        await interaction.response.send_message(
-                ephemeral=ephemeral,
-                **({"embed": embed} if embed else {}),
-                **({"view": view} if view else {}),
-                **({"content": content} if content else {})
-            )
+        kwargs = {
+            **({"embed": embed} if embed else {}),
+            **({"view": view} if view else {}),
+            **({"content": content} if content else {})
+        }
+
+        if interaction.response.is_done():
+            await interaction.followup.send(ephemeral=ephemeral, **kwargs)
+        else:
+            await interaction.response.send_message(ephemeral=ephemeral, **kwargs)
 
         
 def setup(bot):

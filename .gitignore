@@ -9,3 +9,7 @@ venv/
 *.patch
 .codegraph/
 .env
+
+agent.py
+claude
+scripts/db_tool.py
