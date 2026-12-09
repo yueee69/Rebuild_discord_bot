@@ -14,3 +14,5 @@ class ToolContext:
     guild: nextcord.Guild
     channel: nextcord.abc.GuildChannel   # 發問當下所在的頻道
     asker: nextcord.Member
+    # False = 只能讀目前頻道（公開回覆的情境，如 @bot 對話，避免把別的頻道內容轉貼給在場的人）
+    allow_cross_channel: bool = True

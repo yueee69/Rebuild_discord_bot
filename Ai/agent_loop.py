@@ -40,7 +40,7 @@ class Agent:
                   max_rounds: int | None = None) -> AgentResult:
         max_rounds = max_rounds or constants.AI_AGENT_MAX_ROUNDS
         history = list(messages)
-        specs = self.registry.specs()
+        specs = self.registry.specs(ctx)
         tools_used: list[str] = []
         tool_chars = 0
 

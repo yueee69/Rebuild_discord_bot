@@ -35,13 +35,13 @@ async def fetch_range(channel, start_id: int, end_id: int, limit: int) -> tuple[
     return messages[:limit], truncated
 
 
-async def fetch_recent(channel, count: int, minutes: int | None) -> list:
-    """最近的訊息，由舊到新。給 minutes 時只取該時間內的。"""
+async def fetch_recent(channel, count: int, minutes: int | None, before=None) -> list:
+    """最近的訊息，由舊到新。給 minutes 時只取該時間內的；給 before 時取該訊息（不含）之前的。"""
     after = None
     if minutes:
         after = datetime.now(timezone.utc) - timedelta(minutes=minutes)
     messages = []
-    async for m in channel.history(limit=count, after=after, oldest_first=False):
+    async for m in channel.history(limit=count, before=before, after=after, oldest_first=False):
         messages.append(m)
     messages.reverse()
     return messages
@@ -180,5 +180,6 @@ TOOLS = [
         description="列出使用者有權限讀取的文字頻道（名稱與 ID），用於不知道要讀哪個頻道時。",
         input_schema={"type": "object", "properties": {}},
         handler=_list_channels,
+        cross_channel=True,
     ),
 ]

@@ -1,4 +1,5 @@
 """工具註冊表：註冊、參數驗證、執行與錯誤包裝。AI 只會看到 ToolSpec 與 ToolResultBlock。"""
+import copy
 from dataclasses import dataclass
 from typing import Awaitable, Callable
 
@@ -18,9 +19,18 @@ class Tool:
     description: str
     input_schema: dict    # JSON Schema（type=object，只支援單層的基本型別）
     handler: Handler      # async def handler(ctx: ToolContext, **params)
+    cross_channel: bool = False   # True = 本質上就是跨頻道的工具（如 list_channels），限制單頻道時整個隱藏
 
-    def spec(self) -> ToolSpec:
-        return ToolSpec(self.name, self.description, self.input_schema)
+    def schema_for(self, ctx: "ToolContext | None") -> dict:
+        """限制單頻道時，把 channel_id 參數從 schema 拿掉（模型看不到、驗證也不收）。"""
+        if ctx is None or ctx.allow_cross_channel or "channel_id" not in self.input_schema.get("properties", {}):
+            return self.input_schema
+        schema = copy.deepcopy(self.input_schema)
+        schema["properties"].pop("channel_id")
+        return schema
+
+    def spec(self, ctx: "ToolContext | None" = None) -> ToolSpec:
+        return ToolSpec(self.name, self.description, self.schema_for(ctx))
 
 
 def _validate(schema: dict, params: dict) -> dict:
@@ -65,16 +75,23 @@ class ToolRegistry:
             raise ValueError(f"工具重複註冊：{tool.name}")
         self._tools[tool.name] = tool
 
-    def specs(self) -> list[ToolSpec]:
-        return [t.spec() for t in self._tools.values()]
+    @staticmethod
+    def _visible(tool: Tool, ctx: "ToolContext | None") -> bool:
+        return ctx is None or ctx.allow_cross_channel or not tool.cross_channel
+
+    def specs(self, ctx: "ToolContext | None" = None) -> list[ToolSpec]:
+        """給 ctx 時依該次對話的限制過濾（例如只能讀目前頻道）。"""
+        return [t.spec(ctx) for t in self._tools.values() if self._visible(t, ctx)]
 
     async def execute(self, call: ToolUseBlock, ctx: ToolContext) -> ToolResultBlock:
         """永遠回傳 ToolResultBlock；任何失敗都包成 is_error，讓 AI 自己決定怎麼處理。"""
         tool = self._tools.get(call.name)
+        if tool is not None and not self._visible(tool, ctx):
+            tool = None   # 被隱藏的工具，對模型來說就是不存在
         if tool is None:
             return ToolResultBlock(call.id, f"沒有這個工具：{call.name}", is_error=True)
         try:
-            params = _validate(tool.input_schema, call.input)
+            params = _validate(tool.schema_for(ctx), call.input)
             result = await tool.handler(ctx, **params)
             return ToolResultBlock(call.id, _truncate(result))
         except ToolError as e:

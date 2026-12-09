@@ -24,6 +24,7 @@ _SYSTEM = """你是 Discord 伺服器裡的 AI 助理，使用繁體中文，語
 
 class Assistant:
     def __init__(self, client: AiClient):
+        self.usage = client.usage   # 給入口登記額度用（usage.reserve）
         self.registry = build_default_registry()
         self.registry.register(make_summary_tool(Summarizer(client)))
         self.agent = Agent(client, self.registry)
@@ -31,8 +32,12 @@ class Assistant:
     @staticmethod
     def build_system(ctx: ToolContext) -> str:
         now = datetime.now(timezone(timedelta(hours=constants.TIME_ZONE))).strftime("%Y-%m-%d %H:%M")
-        return _SYSTEM.format(now=now, channel=ctx.channel.name, channel_id=ctx.channel.id,
-                              asker=ctx.asker.display_name)
+        system = _SYSTEM.format(now=now, channel=ctx.channel.name, channel_id=ctx.channel.id,
+                                asker=ctx.asker.display_name)
+        if not ctx.allow_cross_channel:
+            system += ("\n- 這個對話是公開的，你只能讀取目前這個頻道，無法查看其他頻道。"
+                       "被要求看別的頻道時，請告訴對方改用 /懶人包 指令（只有本人看得到）。")
+        return system
 
     async def reply(self, ctx: ToolContext, messages: list[Message]) -> AgentResult:
         """呼叫端要先登記入口額度（usage.reserve(KIND_CHAT)）。"""

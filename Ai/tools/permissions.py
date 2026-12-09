@@ -10,6 +10,9 @@ def resolve_channel(ctx: ToolContext, channel_id: str | None):
     """channel_id 省略時用發問當下的頻道。找不到與沒權限回同樣訊息，避免洩漏頻道是否存在。"""
     if not channel_id:
         channel = ctx.channel
+    elif not ctx.allow_cross_channel and str(channel_id) != str(ctx.channel.id):
+        # 多一道防線：即使工具清單與參數驗證被繞過，這裡仍會擋
+        raise ToolError("目前的對話只能讀取當前所在的頻道。")
     else:
         try:
             channel = ctx.guild.get_channel_or_thread(int(channel_id))

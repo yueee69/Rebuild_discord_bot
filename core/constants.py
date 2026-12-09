@@ -80,6 +80,9 @@ AI_MONTHLY_BUDGET_USD = AI_UNLIMITED             # 全域月度花費上限（�
 AI_SUMMARY_MAX_MESSAGES = AI_UNLIMITED           # 單次懶人包訊息上限（規劃預設 5000）
 AI_SUMMARY_MAX_IMAGES = AI_UNLIMITED             # 單次最多圖片數（規劃預設 20）
 AI_COOLDOWN_SECONDS = 0                          # 同一人兩次呼叫的冷卻秒數
+AI_CHAT_CONTEXT_MESSAGES = 20                    # @bot 對話時，自動附上前幾則頻道訊息當上下文
+AI_CHAT_MAX_IMAGES = 5                           # @bot 對話時，單則訊息最多讀幾張圖
+AI_CHAT_MAX_TOKENS = 1500                        # @bot 對話回覆長度上限
 AI_REFUND_ON_FAILURE = False                    # 執行失敗是否退還每日次數（False = 不退，避免用失敗請求刷額度）
 AI_AGENT_MAX_ROUNDS = 6                          # AI 工具迴圈最多幾輪（每輪 = 一次模型呼叫），防止無限呼叫工具
 AI_AGENT_TOOL_CHAR_BUDGET = 300_000                 # 一次對話中所有工具結果的總字數上限，超過就不再開放工具、強制回答

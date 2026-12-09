@@ -5,6 +5,7 @@ import traceback
 import nextcord
 
 from .coin_activity import MessageCoinActivity
+from .mention_chat import MentionChat
 from features.reward_log import REWARD_LOG_COMMAND_USER_ID, RewardLogStats
 
 REWARD_LOG_STATS_TIMEOUT_SECONDS = int(os.getenv("REWARD_LOG_STATS_TIMEOUT_SECONDS", "45"))
@@ -14,11 +15,13 @@ class MessageEvent():
     def __init__(self, bot):
         self.bot = bot
         self.coin_activity = MessageCoinActivity()
+        self.mention_chat = MentionChat(bot)
         self._reward_log_stats_lock = asyncio.Lock()
         
     async def on_message(self, message):
         if await self._handle_reward_log_stats(message):
             return
+        self.mention_chat.maybe_handle(message)   # 丟到背景，不影響下面的金幣活動
         await self.coin_activity.on_message(message)
 
     async def on_message_delete(self, message):

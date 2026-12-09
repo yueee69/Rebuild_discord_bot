@@ -1,0 +1,152 @@
+"""@bot 對話：被 @ 時自動讀上下文與圖片，交給 AI 助理（可自行呼叫唯讀工具）回覆。"""
+import asyncio
+import re
+
+import nextcord
+
+from Ai.base import AiError, Message, TextBlock
+from Ai.factory import get_client
+from Ai.tools.attachments import read_image
+from Ai.tools.context import ToolContext, ToolError
+from Ai.tools.messages import fetch_recent, format_message, wrap_messages
+from Ai.tools.permissions import ensure_can_read
+from Ai.usage import KIND_CHAT
+from core import constants
+
+DISCORD_MESSAGE_LIMIT = 2000
+_NO_PING = nextcord.AllowedMentions.none()   # AI 的輸出絕不能 ping 任何人（含 @everyone）
+
+
+def split_message(text: str, limit: int = DISCORD_MESSAGE_LIMIT - 100) -> list[str]:
+    """超過長度就在換行處切開，沒有換行才硬切。"""
+    parts = []
+    while len(text) > limit:
+        cut = text.rfind("\n", 0, limit)
+        cut = cut if cut > limit // 2 else limit
+        parts.append(text[:cut].rstrip())
+        text = text[cut:].lstrip("\n")
+    if text.strip():
+        parts.append(text)
+    return parts
+
+
+class MentionChat:
+    def __init__(self, bot):
+        self.bot = bot
+        self._assistant = None
+        self._busy_channels: set[int] = set()
+        self._tasks: set[asyncio.Task] = set()   # 保留參照，避免背景任務被回收
+
+    def maybe_handle(self, message) -> None:
+        """事件層呼叫。符合條件就丟到背景處理，立刻返回，不影響其他事件處理。"""
+        if not self._is_for_me(message):
+            return
+        task = asyncio.ensure_future(self.handle(message))
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    def _is_for_me(self, message) -> bool:
+        if message.author.bot or message.guild is None:
+            return False
+        if message.guild.id not in constants.ENABLE_COMMAND_USE_GUILDS:
+            return False
+        return self.bot.user in message.mentions
+
+    def _get_assistant(self):
+        if self._assistant is None:
+            from features.assistant import Assistant   # 延遲載入：沒設定金鑰也不影響機器人啟動
+            self._assistant = Assistant(get_client("claude"))
+        return self._assistant
+
+    def clean_text(self, message) -> str:
+        """去掉對機器人的 @，其他 @ 換成名字讓 AI 看得懂。"""
+        text = message.content or ""
+        text = re.sub(rf"<@!?{self.bot.user.id}>", "", text)
+        for member in message.mentions:
+            text = re.sub(rf"<@!?{member.id}>", f"@{member.display_name}", text)
+        return text.strip()
+
+    async def handle(self, message) -> None:
+        channel = message.channel
+        text = self.clean_text(message)
+        images = [a for a in message.attachments
+                  if (a.content_type or "").split(";")[0] in constants.AI_IMAGE_TYPES]
+        if not text and not images:
+            await self._reply(message, "叫我有什麼事嗎？直接在 @ 後面說就好。")
+            return
+
+        # 同頻道同時只處理一個對話（免費檢查，放在額度登記之前）
+        if channel.id in self._busy_channels:
+            await self._reply(message, "我還在處理這個頻道上一個問題，請稍等一下。")
+            return
+        self._busy_channels.add(channel.id)
+
+        reserved = None
+        try:
+            usage = self._get_assistant().usage
+            reserved = usage.reserve(message.author.id, KIND_CHAT)
+            if not reserved.allowed:
+                await self._reply(message, reserved.reason)
+                reserved = None
+                return
+
+            async with channel.typing():
+                reply = await self._ask(message, text, images)
+            await self._reply(message, reply or "我一時想不到該說什麼，換個方式問我看看？")
+        except AiError as e:
+            await self._reply(message, str(e))
+            self._refund_if_enabled(reserved)
+        except Exception as e:
+            print(f"(mention-chat) failed: {e.__class__.__name__}: {e}")
+            await self._reply(message, "我這邊出了點問題，請稍後再試。")
+            self._refund_if_enabled(reserved)
+        finally:
+            self._busy_channels.discard(channel.id)
+
+    def _refund_if_enabled(self, reserved) -> None:
+        if reserved is not None and constants.AI_REFUND_ON_FAILURE:
+            self._get_assistant().usage.refund(reserved)
+
+    async def _ask(self, message, text: str, images: list) -> str:
+        # 回覆是公開的，所以只能讀目前頻道；跨頻道的需求交給私密的 /懶人包
+        ctx = ToolContext(bot=self.bot, guild=message.guild, channel=message.channel,
+                          asker=message.author, allow_cross_channel=False)
+        blocks = []
+
+        context = await self._recent_context(ctx, message)
+        if context:
+            blocks.append(TextBlock(context))
+        blocks.append(TextBlock(f"{message.author.display_name} 對你說：{text or '（只附了圖片）'}"))
+
+        for attachment in images[:constants.AI_CHAT_MAX_IMAGES]:
+            try:
+                blocks.append(await read_image(attachment))
+            except Exception:
+                continue   # 單張圖片失敗不影響整個回答
+
+        result = await self._get_assistant().reply(ctx, [Message("user", blocks)])
+        return result.text
+
+    async def _recent_context(self, ctx: ToolContext, message) -> str:
+        """自動附上這則訊息之前的頻道內容。發問者本人讀不到歷史時就不附，避免繞過權限。"""
+        try:
+            ensure_can_read(ctx, message.channel)
+        except ToolError:
+            return ""
+        recent = await fetch_recent(message.channel, constants.AI_CHAT_CONTEXT_MESSAGES, None, before=message)
+        if not recent:
+            return ""
+        return "（以下是這則訊息之前的頻道內容，供你理解對話背景）\n" + wrap_messages(
+            message.channel, [format_message(m) for m in recent])
+
+    @staticmethod
+    async def _reply(message, text: str) -> None:
+        for i, part in enumerate(split_message(text)):
+            try:
+                if i == 0:
+                    await message.reply(part, mention_author=False, allowed_mentions=_NO_PING)
+                else:
+                    await message.channel.send(part, allowed_mentions=_NO_PING)
+            except nextcord.HTTPException as e:
+                print(f"(mention-chat) send failed: {e}")
+                return
