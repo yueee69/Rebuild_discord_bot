@@ -106,6 +106,14 @@ class Summarizer:
         if not reserved.allowed:
             raise SummaryError(reserved.reason)
 
+        try:
+            return await self._summarize(channel, messages, user_id, on_progress)
+        except BaseException:
+            if constants.AI_REFUND_ON_FAILURE:
+                usage.refund(reserved)
+            raise
+
+    async def _summarize(self, channel, messages, user_id, on_progress) -> SummaryResult:
         size = constants.AI_SUMMARY_CHUNK_SIZE
         chunks = [messages[i:i + size] for i in range(0, len(messages), size)]
         image_quota = [constants.AI_SUMMARY_MAX_IMAGES]   # 各段共用，先搶先得（以 list 方便共享修改）

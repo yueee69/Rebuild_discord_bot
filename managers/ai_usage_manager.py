@@ -56,7 +56,7 @@ class AiUsageManager(SingletonSQLiteManager):
             )
             self.conn.commit()
 
-    def add_record(self, record: UsageRecord) -> None:
+    def add_record(self, record: UsageRecord) -> int:
         with self._lock:
             self.cursor.execute(
                 """
@@ -74,6 +74,12 @@ class AiUsageManager(SingletonSQLiteManager):
                     int(time.time()),
                 ),
             )
+            self.conn.commit()
+            return self.cursor.lastrowid
+
+    def delete_record(self, record_id: int) -> None:
+        with self._lock:
+            self.cursor.execute("DELETE FROM ai_usage_log WHERE id = ?", (record_id,))
             self.conn.commit()
 
     def count_user_calls(self, user_id: str, kind: str, day_key: str) -> int:

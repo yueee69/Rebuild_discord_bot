@@ -24,6 +24,7 @@ _DAILY_LIMITS = {
 class QuotaResult:
     allowed: bool
     reason: str = ""   # 不允許時，給使用者看的繁中原因
+    reservation_id: int | None = None   # reserve() 通過時，登記的那筆紀錄 ID（供退還用）
 
 
 def _now():
@@ -55,9 +56,15 @@ class UsageService:
         執行失敗不退還次數（避免用失敗請求反覆消耗額度）。
         """
         result = self.check(user_id, kind)
-        if result.allowed:
-            self.record(user_id, kind, "-", 0, 0)
-        return result
+        if not result.allowed:
+            return result
+        _, record_id = self._save(user_id, kind, "-", 0, 0)
+        return QuotaResult(True, reservation_id=record_id)
+
+    def refund(self, reservation: QuotaResult) -> None:
+        """退還一次使用次數（刪掉登記）。已花的 API 費用仍保留在月度預算中。"""
+        if reservation.reservation_id is not None:
+            self.manager.delete_record(reservation.reservation_id)
 
     def check(self, user_id: int | str, kind: str) -> QuotaResult:
         """
@@ -90,17 +97,23 @@ class UsageService:
                input_tokens: int, output_tokens: int,
                cache_read_tokens: int = 0, cache_write_tokens: int = 0) -> float:
         """呼叫 API 之後記一筆，回傳估算花費（美金）。"""
+        cost, _ = self._save(user_id, kind, model, input_tokens, output_tokens,
+                             cache_read_tokens, cache_write_tokens)
+        return cost
+
+    def _save(self, user_id, kind, model, input_tokens, output_tokens,
+              cache_read_tokens=0, cache_write_tokens=0) -> tuple[float, int]:
         now = _now()
         cost = estimate_cost_usd(model, input_tokens, output_tokens,
                                  cache_read_tokens, cache_write_tokens)
-        self.manager.add_record(UsageRecord(
+        record_id = self.manager.add_record(UsageRecord(
             user_id=str(user_id), kind=kind, model=model,
             input_tokens=input_tokens, output_tokens=output_tokens,
             cache_read_tokens=cache_read_tokens, cache_write_tokens=cache_write_tokens,
             cost_usd=cost,
             day_key=now.strftime("%Y-%m-%d"), month_key=now.strftime("%Y-%m"),
         ))
-        return cost
+        return cost, record_id
 
     def month_cost(self) -> float:
         return self.manager.month_cost(_now().strftime("%Y-%m"))

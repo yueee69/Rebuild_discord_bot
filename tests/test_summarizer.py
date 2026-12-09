@@ -155,6 +155,27 @@ class SummarizerTests(unittest.TestCase):
                 self.run_summary()
         self.assertEqual(sm._running_channels, set())   # 失敗後仍會釋放頻道鎖
 
+    def test_failure_not_refunded_by_default(self):
+        self.provider.fail_on = 1
+        self.set_messages([fake_message(1)])
+        with self.assertRaises(RuntimeError):
+            self.run_summary()
+        self.assertEqual(self.count(KIND_SUMMARY), 1)
+
+    def test_failure_refunded_when_switch_on(self):
+        self.provider.fail_on = 1
+        self.set_messages([fake_message(1)])
+        with patch.object(constants, "AI_REFUND_ON_FAILURE", True):
+            with self.assertRaises(RuntimeError):
+                self.run_summary()
+        self.assertEqual(self.count(KIND_SUMMARY), 0)
+
+    def test_success_never_refunded(self):
+        self.set_messages([fake_message(1)])
+        with patch.object(constants, "AI_REFUND_ON_FAILURE", True):
+            self.run_summary()
+        self.assertEqual(self.count(KIND_SUMMARY), 1)
+
     def test_same_channel_runs_one_at_a_time(self):
         self.set_messages([fake_message(1)])
 
