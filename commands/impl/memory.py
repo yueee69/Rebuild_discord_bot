@@ -18,8 +18,10 @@ class Memory(Cog_Extension):
         self,
         interaction: Interaction,
         action: str = SlashOption(name="操作", description="要做什麼", choices=list(Main_handler.ACTIONS), default="查看"),
+        number: int = SlashOption(name="編號", description="（刪除用）要刪第幾條，編號見「查看」", required=False, min_value=1),
+        text: str = SlashOption(name="內容", description="（新增用）要我記住的一句話", required=False, max_length=constants.AI_MEMORY_ENTRY_MAX_CHARS),
     ):
-        embed, view, ephemeral, content = Main_handler.main(interaction, action)
+        embed, view, ephemeral, content = Main_handler.main(interaction, action, number, text)
         await interaction.response.send_message(
             ephemeral=ephemeral,
             **({"embed": embed} if embed else {}),

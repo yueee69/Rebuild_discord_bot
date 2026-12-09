@@ -93,13 +93,15 @@ AI_PERSONA = (
     "有人認真問問題才詳細回答。偶爾可以幽默，但不要刻意賣萌，也不要大量使用表情符號。"
 )
 
-# 個人化記憶：累積 N 輪對話後批次整理成筆記；整理後原文刪除，只留筆記
+# 個人化記憶：每人一條條短記憶（資料庫）；累積 N 輪對話後由 AI 整理（對話原文只放記憶體，不寫硬碟）
 AI_MEMORY_DEFAULT_ENABLED = True
 AI_MEMORY_CONSOLIDATE_EVERY = 10          # 累積幾輪對話整理一次
-AI_MEMORY_PENDING_DAYS = 7                # 還沒整理的原文最多保留幾天，過期刪除
-AI_MEMORY_NOTES_MAX_CHARS = 500           # 每人筆記字數上限
+AI_MEMORY_PENDING_DAYS = 7                # 還沒整理的對話（記憶體內）最多保留幾天
+AI_MEMORY_MAX_ENTRIES = 30                # 每人最多幾條記憶，超過刪最舊的
+AI_MEMORY_ENTRY_MAX_CHARS = 100           # 每條記憶字數上限
+AI_MEMORY_MAX_ADD_PER_ROUND = 5           # 每次整理最多新增幾條
 AI_MEMORY_TURN_MAX_CHARS = 1_000          # 暫存單輪對話每邊的字數上限
-AI_MEMORY_MAX_TOKENS = 600                # 整理筆記的輸出上限
+AI_MEMORY_MAX_TOKENS = 600                # 整理記憶的輸出上限
 
 # 隨機插話：on_message 以小機率主動回覆（頻道白名單留空 = 關閉）
 AI_RANDOM_REPLY_CHANCE = 0.01             # 每則訊息觸發機率

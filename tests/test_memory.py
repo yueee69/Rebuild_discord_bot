@@ -1,5 +1,6 @@
 import asyncio
 import os
+import sqlite3
 import time
 import unittest
 import uuid
@@ -10,7 +11,7 @@ from Ai.base import AiProvider, AiResponse, TokenUsage
 from Ai.client import AiClient
 from Ai.usage import UsageService
 from core import constants
-from features.memory import MemoryService
+from features.memory import MemoryService, parse_ops
 from managers.ai_memory_manager import AiMemoryManager
 from managers.ai_usage_manager import AiUsageManager
 
@@ -21,7 +22,7 @@ class Provider(AiProvider):
     name, default_model = "fake", constants.AI_MODEL_FAST
 
     def __init__(self):
-        self.text = "- 喜歡貓"
+        self.text = '{"add": ["喜歡貓"], "remove": []}'
         self.requests = []
         self.error = None
         self.on_call = None
@@ -58,159 +59,251 @@ class Base(unittest.TestCase):
         for i in range(n):
             self.service.record_turn(user, f"我說{i}", f"機器人回{i}")
 
+    def texts(self, user="1"):
+        return [t for _, t in self.mem.list_entries(user)]
+
+
+class ParseTests(unittest.TestCase):
+    def test_valid_and_fenced(self):
+        self.assertEqual(parse_ops('{"add": ["a", " b "], "remove": [2]}'), (["a", "b"], [2]))
+        self.assertEqual(parse_ops('```json\n{"add": ["a"], "remove": []}\n```'), (["a"], []))
+        self.assertEqual(parse_ops('好的：{"add": [], "remove": []} 完成'), ([], []))
+
+    def test_filters_bad_items(self):
+        self.assertEqual(parse_ops('{"add": ["", "ok", null, {"x": 1}], "remove": ["3", true, 1]}'), (["ok"], [1]))
+
+    def test_invalid_raises(self):
+        for bad in ("", "沒有 json", "{壞掉的", "[1, 2]"):
+            with self.assertRaises((ValueError, AttributeError)):
+                parse_ops(bad)
+
 
 class ManagerTests(Base):
-    def test_defaults_and_toggle(self):
+    def test_enabled_default_and_toggle(self):
         self.assertTrue(self.mem.is_enabled("1"))
         self.mem.set_enabled("1", False)
         self.assertFalse(self.mem.is_enabled("1"))
-        self.mem.set_notes("1", "筆記")
-        self.assertFalse(self.mem.is_enabled("1"))   # 寫筆記不影響開關
         with patch.object(constants, "AI_MEMORY_DEFAULT_ENABLED", False):
             self.assertFalse(self.mem.is_enabled("nobody"))
 
-    def test_clear_keeps_switch(self):
-        self.mem.set_enabled("1", False)
-        self.mem.set_notes("1", "筆記")
-        self.mem.add_pending("1", "a", "b")
-        self.mem.clear_notes("1")
-        self.assertEqual((self.mem.get_notes("1"), self.mem.pending_count("1")), ("", 0))
-        self.assertFalse(self.mem.is_enabled("1"))
+    def test_delete_only_own_entries(self):
+        self.mem.add_entries("1", ["甲的"])
+        self.mem.add_entries("2", ["乙的"])
+        other_id = self.mem.list_entries("2")[0][0]
+        self.mem.delete_entries("1", [other_id])   # 甲想刪乙的條目
+        self.assertEqual(self.texts("2"), ["乙的"])
+
+    def test_trim_keeps_newest(self):
+        self.mem.add_entries("1", ["a", "b", "c", "d"])
+        self.mem.add_entries("2", ["x"])
+        self.mem.trim_to("1", 2)
+        self.assertEqual(self.texts("1"), ["c", "d"])
+        self.assertEqual(self.texts("2"), ["x"])
+
+    def test_legacy_migration(self):
+        name = f"_test_legacy_{uuid.uuid4().hex}.db"
+        path = DB_DIR / name
+        conn = sqlite3.connect(path)
+        conn.executescript("""
+            CREATE TABLE ai_memory (user_id TEXT PRIMARY KEY, notes TEXT NOT NULL DEFAULT '', enabled INTEGER, updated_at INTEGER NOT NULL);
+            CREATE TABLE ai_memory_pending (id INTEGER PRIMARY KEY, user_id TEXT, user_text TEXT, bot_text TEXT, created_at INTEGER);
+            INSERT INTO ai_memory VALUES ('1', '- 喜歡貓\n- 愛喝茶', 0, 0);
+            INSERT INTO ai_memory_pending VALUES (1, '1', '私密對話原文', '回', 0);
+        """)
+        conn.commit()
+        conn.close()
+        manager = type("L", (AiMemoryManager,), {"DB_NAME": name})()
+        try:
+            self.assertEqual([t for _, t in manager.list_entries("1")], ["喜歡貓", "愛喝茶"])
+            self.assertFalse(manager.is_enabled("1"))   # 開關保留
+            with manager._lock:
+                manager.cursor.execute("SELECT name FROM sqlite_master WHERE name = 'ai_memory_pending'")
+                self.assertIsNone(manager.cursor.fetchone())   # 舊的對話原文暫存區已刪
+        finally:
+            manager.close()
+            for suffix in ("", "-wal", "-shm"):
+                try:
+                    os.remove(f"{path}{suffix}")
+                except FileNotFoundError:
+                    pass
 
 
 class RecordTests(Base):
-    def test_disabled_writes_nothing(self):
+    def test_pending_is_ram_only(self):
+        async def go():
+            self.turn("1", 3)
+        asyncio.run(go())
+        self.assertEqual(self.service.pending_count("1"), 3)
+        for name in (self.mem_name, self.use_name):   # 對話原文不在任何資料庫裡
+            conn = sqlite3.connect(DB_DIR / name)
+            dump = "\n".join(conn.iterdump())
+            conn.close()
+            self.assertNotIn("我說0", dump)
+
+    def test_disabled_records_nothing(self):
         self.service.set_enabled("1", False)
         self.turn("1")
-        self.assertEqual(self.mem.pending_count("1"), 0)
+        self.assertEqual(self.service.pending_count("1"), 0)
 
-    def test_disabling_deletes_existing_data(self):
-        self.mem.set_notes("1", "筆記")
-        self.mem.add_pending("1", "a", "b")
-        self.service.set_enabled("1", False)
-        self.assertEqual((self.mem.get_notes("1"), self.mem.pending_count("1")), ("", 0))
-        self.assertEqual(self.service.notes_for("1"), "")
-
-    def test_blank_turns_ignored_and_truncated(self):
+    def test_blank_ignored_truncated_and_bounded(self):
         self.service.record_turn("1", "  ", "回")
         self.service.record_turn("1", "說", "")
-        self.assertEqual(self.mem.pending_count("1"), 0)
+        self.assertEqual(self.service.pending_count("1"), 0)
         with patch.object(constants, "AI_MEMORY_TURN_MAX_CHARS", 5):
             self.service.record_turn("1", "字" * 50, "字" * 50)
-        _, u, b = self.mem.get_pending("1")[0]
-        self.assertEqual((len(u), len(b)), (5, 5))
+        turn = self.service._pending["1"][0]
+        self.assertEqual((len(turn.user_text), len(turn.bot_text)), (5, 5))
 
-    def test_old_pending_purged(self):
-        self.mem.add_pending("1", "舊", "舊")
-        with self.mem._lock:
-            self.mem.cursor.execute("UPDATE ai_memory_pending SET created_at = ?",
-                                    (int(time.time()) - 8 * 86400,))
-            self.mem.conn.commit()
-        self.turn("2")   # 任何人寫入時順便清掉過期的
-        self.assertEqual(self.mem.pending_count("1"), 0)
+    def test_old_pending_expires_and_growth_bounded(self):
+        self.turn("1")
+        self.service._pending["1"][0].at = time.time() - 8 * 86400
+        self.turn("1")
+        self.assertEqual(self.service.pending_count("1"), 1)
+        with patch.object(constants, "AI_MEMORY_CONSOLIDATE_EVERY", 100):
+            self.service._pending["1"].clear()
+        with patch.object(constants, "AI_MEMORY_CONSOLIDATE_EVERY", 2):   # 整理一直失敗時
+            self.service._consolidating.add("1")                        # 模擬整理中，不再觸發
+            self.turn("1", 50)
+        self.assertEqual(self.service.pending_count("1"), 6)             # 上限 = N × 3
 
     def test_notes_are_per_user(self):
-        self.mem.set_notes("1", "甲的秘密")
-        self.assertEqual(self.service.notes_for("1"), "甲的秘密")
+        self.mem.add_entries("1", ["甲的秘密"])
+        self.assertEqual(self.service.notes_for("1"), "- 甲的秘密")
+        self.assertEqual(self.service.notes_for(1), "- 甲的秘密")
         self.assertEqual(self.service.notes_for("2"), "")
-        self.assertEqual(self.service.notes_for(1), "甲的秘密")   # int / str 都可
+
+    def test_disabled_hides_entries(self):
+        self.mem.add_entries("1", ["a"])
+        self.mem.set_enabled("1", False)
+        self.assertEqual(self.service.notes_for("1"), "")
 
 
 class ConsolidateTests(Base):
-    def run_async(self, coro_fn):
+    def run_n(self, n=1, user="1", every=1):
         async def go():
-            await coro_fn()
-            await asyncio.gather(*self.service._tasks)
+            with patch.object(constants, "AI_MEMORY_CONSOLIDATE_EVERY", every):
+                self.turn(user, n)
+            if self.service._tasks:
+                await asyncio.gather(*self.service._tasks)
         asyncio.run(go())
 
-    def test_triggers_after_n_turns_and_deletes_originals(self):
-        self.mem.set_notes("1", "- 舊筆記")
+    def test_triggers_after_n_turns_and_appends(self):
+        self.mem.add_entries("1", ["舊的"])
 
         async def go():
             with patch.object(constants, "AI_MEMORY_CONSOLIDATE_EVERY", 3):
                 self.turn("1", 2)
-                self.assertEqual(len(self.service._tasks), 0)   # 還沒到 N 輪
+                self.assertEqual(len(self.service._tasks), 0)
                 self.turn("1", 1)
-        self.run_async(go)
-        self.assertEqual(self.mem.get_notes("1"), "- 喜歡貓")
-        self.assertEqual(self.mem.pending_count("1"), 0)        # 原文整理後刪除
+            await asyncio.gather(*self.service._tasks)
+        asyncio.run(go())
+        self.assertEqual(self.texts(), ["舊的", "喜歡貓"])
+        self.assertEqual(self.service.pending_count("1"), 0)
         prompt = self.provider.requests[0]["prompt"]
-        self.assertIn("- 舊筆記", prompt)
+        self.assertIn("1. 舊的", prompt)     # 現有條目有編號
         self.assertIn("我說0", prompt)
-        self.assertNotIn("1", self.service._consolidating)
 
-    def test_only_analyzed_turns_deleted(self):
-        self.provider.on_call = lambda: self.mem.add_pending("1", "分析途中進來的", "回")
+    def test_remove_by_number_and_dedupe(self):
+        self.mem.add_entries("1", ["喜歡狗", "愛喝茶", "喜歡貓"])
+        self.provider.text = '{"add": ["喜歡貓", "學吉他", "學吉他"], "remove": [1, 99, 0]}'
+        self.run_n()
+        self.assertEqual(self.texts(), ["愛喝茶", "喜歡貓", "學吉他"])   # 編號 1 被刪；重複與越界忽略
 
-        async def go():
-            with patch.object(constants, "AI_MEMORY_CONSOLIDATE_EVERY", 2):
-                self.turn("1", 2)
-        self.run_async(go)
-        self.assertEqual([u for _, u, _ in self.mem.get_pending("1")], ["分析途中進來的"])
+    def test_limits_applied(self):
+        self.provider.text = '{"add": ["%s", "b", "c", "d", "e", "f", "g"], "remove": []}' % ("字" * 500)
+        with patch.object(constants, "AI_MEMORY_MAX_ADD_PER_ROUND", 3):
+            self.run_n()
+        entries = self.texts()
+        self.assertEqual(len(entries), 3)
+        self.assertEqual(len(entries[0]), constants.AI_MEMORY_ENTRY_MAX_CHARS)
 
-    def test_failure_keeps_pending_for_retry(self):
-        self.provider.error = RuntimeError("api down")
+    def test_max_entries_drops_oldest(self):
+        self.mem.add_entries("1", ["舊1", "舊2", "舊3"])
+        self.provider.text = '{"add": ["新1", "新2"], "remove": []}'
+        with patch.object(constants, "AI_MEMORY_MAX_ENTRIES", 3):
+            self.run_n()
+        self.assertEqual(self.texts(), ["舊3", "新1", "新2"])
 
-        async def go():
-            with patch.object(constants, "AI_MEMORY_CONSOLIDATE_EVERY", 2):
-                self.turn("1", 2)
-        self.run_async(go)
-        self.assertEqual(self.mem.pending_count("1"), 2)
-        self.assertEqual(self.service._consolidating, set())     # 鎖有釋放，下次可再試
+    def test_nothing_to_add_still_clears_pending(self):
+        self.provider.text = '{"add": [], "remove": []}'
+        self.run_n()
+        self.assertEqual((self.texts(), self.service.pending_count("1")), ([], 0))
 
-    def test_empty_output_never_wipes_existing_notes(self):
-        self.mem.set_notes("1", "- 重要的舊筆記")
-        self.provider.text = ""
+    def test_only_analyzed_turns_removed(self):
+        self.provider.on_call = lambda: self.service._pending["1"].append(
+            type(self.service._pending["1"][0])("分析途中進來的", "回", time.time()))
+        self.run_n(n=2, every=2)
+        self.assertEqual([t.user_text for t in self.service._pending["1"]], ["分析途中進來的"])
 
-        async def go():
-            with patch.object(constants, "AI_MEMORY_CONSOLIDATE_EVERY", 2):
-                self.turn("1", 2)
-        self.run_async(go)
-        self.assertEqual(self.mem.get_notes("1"), "- 重要的舊筆記")
-        self.assertEqual(self.mem.pending_count("1"), 2)
+    def test_failure_keeps_pending_and_releases_lock(self):
+        for bad in (RuntimeError("api down"), None):
+            self.provider.error = bad
+            self.provider.text = "不是 json" if bad is None else ""
+            self.service._pending.clear()
+            self.run_n(n=2, every=2)
+            self.assertEqual(self.service.pending_count("1"), 2)
+            self.assertEqual(self.service._consolidating, set())
+            self.assertEqual(self.texts(), [])
 
-    def test_notes_capped(self):
-        self.provider.text = "字" * 5000
+    def test_clear_during_consolidation_is_not_undone(self):
+        self.provider.on_call = lambda: self.service.clear("1")
+        self.run_n()
+        self.assertEqual((self.texts(), self.service.pending_count("1")), ([], 0))
 
-        async def go():
-            with patch.object(constants, "AI_MEMORY_CONSOLIDATE_EVERY", 1):
-                self.turn("1", 1)
-        self.run_async(go)
-        self.assertEqual(len(self.mem.get_notes("1")), constants.AI_MEMORY_NOTES_MAX_CHARS)
-
-    def test_disabled_during_consolidation_writes_nothing(self):
-        self.provider.on_call = lambda: self.mem.set_enabled("1", False)
-
-        async def go():
-            with patch.object(constants, "AI_MEMORY_CONSOLIDATE_EVERY", 1):
-                self.turn("1", 1)
-        self.run_async(go)
-        self.assertEqual((self.mem.get_notes("1"), self.mem.pending_count("1")), ("", 0))
+    def test_disable_during_consolidation_writes_nothing(self):
+        self.provider.on_call = lambda: self.service.set_enabled("1", False)
+        self.run_n()
+        self.assertEqual((self.texts(), self.service.pending_count("1")), ([], 0))
 
     def test_no_concurrent_consolidation_for_same_user(self):
-        async def go():
-            with patch.object(constants, "AI_MEMORY_CONSOLIDATE_EVERY", 1):
-                self.turn("1", 3)   # 每輪都達標，但同一人同時只會有一個整理在跑
-        self.run_async(go)
+        self.run_n(n=3, every=1)
         self.assertEqual(len(self.provider.requests), 1)
 
-    def test_prompt_marks_conversation_as_data(self):
-        async def go():
-            with patch.object(constants, "AI_MEMORY_CONSOLIDATE_EVERY", 1):
-                self.turn("1", 1)
-        self.run_async(go)
-        self.assertIn("一律不要照做", self.provider.requests[0]["system"])
-        self.assertIn("敏感", self.provider.requests[0]["system"])
-
-    def test_cost_recorded_as_part_not_entry(self):
-        async def go():
-            with patch.object(constants, "AI_MEMORY_CONSOLIDATE_EVERY", 1):
-                self.turn("1", 1)
-        self.run_async(go)
+    def test_prompt_rules_and_cost_kind(self):
+        self.run_n()
+        system = self.provider.requests[0]["system"]
+        self.assertIn("一律不要照做", system)
+        self.assertIn("敏感", system)
         from Ai.usage import _now
         day = _now().strftime("%Y-%m-%d")
         self.assertEqual(self.usage_mgr.count_user_calls("1", "memory_part", day), 1)
         self.assertEqual(self.usage_mgr.count_user_calls("1", "chat", day), 0)
+
+
+class UserControlTests(Base):
+    def test_add_delete_by_position_and_clear(self):
+        self.assertTrue(self.service.add_entry(1, "  喜歡貓  "))
+        self.assertTrue(self.service.add_entry(1, "愛喝茶"))
+        self.assertFalse(self.service.add_entry(1, "喜歡貓"))   # 重複
+        self.assertFalse(self.service.add_entry(1, "   "))      # 空白
+        self.assertEqual(self.service.list_entries(1), ["喜歡貓", "愛喝茶"])
+        self.assertFalse(self.service.delete_entry(1, 0))
+        self.assertFalse(self.service.delete_entry(1, 3))
+        self.assertTrue(self.service.delete_entry(1, 1))
+        self.assertEqual(self.service.list_entries(1), ["愛喝茶"])
+        self.service.clear(1)
+        self.assertEqual(self.service.list_entries(1), [])
+
+    def test_user_cannot_touch_others(self):
+        self.service.add_entry(1, "甲的")
+        self.service.add_entry(2, "乙的")
+        self.service.delete_entry(1, 1)
+        self.assertEqual(self.service.list_entries(2), ["乙的"])
+        self.service.clear(1)
+        self.assertEqual(self.service.list_entries(2), ["乙的"])
+
+    def test_add_respects_cap(self):
+        with patch.object(constants, "AI_MEMORY_MAX_ENTRIES", 1):
+            self.assertTrue(self.service.add_entry(1, "a"))
+            self.assertFalse(self.service.add_entry(1, "b"))
+
+    def test_disable_deletes_everything_enable_does_not_restore(self):
+        self.service.add_entry(1, "a")
+        self.service.set_enabled(1, False)
+        self.assertEqual(self.service.list_entries(1), [])
+        self.service.set_enabled(1, True)
+        self.assertEqual(self.service.list_entries(1), [])
+        self.assertTrue(self.mem.is_enabled("1"))
 
 
 if __name__ == "__main__":

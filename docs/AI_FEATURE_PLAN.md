@@ -36,9 +36,9 @@ managers/ai_usage_manager.py   SQLite：database/ai_usage.db，流水帳 ai_usag
 features/summarizer.py         分層摘要（200 則一段並行 Haiku → Sonnet 合併）
 features/summary_tool.py       summarize_range 工具（與 /懶人包 共用 Summarizer）
 features/assistant.py          組裝工具 + 系統提示詞（含 constants.AI_PERSONA 人設），@bot 對話用
-features/memory.py             個人化記憶：暫存區累積 N 輪 → Haiku 整理成短筆記 → 刪原文
-managers/ai_memory_manager.py  SQLite：database/ai_memory.db（ai_memory 筆記與開關、ai_memory_pending 暫存區）
-commands/impl/memory.py → callbacks/memory_callback.py → views/memory_view.py   /我的記憶（查看/清除/開啟/關閉）
+features/memory.py             個人化記憶：對話暫存於記憶體，累積 N 輪 → Haiku 輸出 JSON（新增/刪除條目）→ 存成一條條短記憶
+managers/ai_memory_manager.py  SQLite：database/ai_memory.db（ai_memory_entries 每人一條條記憶、ai_memory 開關；舊版資料會自動轉換）
+commands/impl/memory.py → callbacks/memory_callback.py → views/memory_view.py   /我的記憶（查看/新增/刪除單條/清除全部/開啟/關閉）
 commands/impl/summary.py → callbacks/summary_callback.py → views/summary_view.py   /懶人包
 events/impl/mention_chat.py    @bot 對話 + 隨機插話（背景執行，由 message_event.py 呼叫）
 tests/                         unittest（無 pytest）：python -m unittest tests.test_ai_tools tests.test_summarizer tests.test_agent tests.test_mention_chat tests.test_single_channel tests.test_memory tests.test_random_reply
@@ -53,7 +53,7 @@ tests/                         unittest（無 pytest）：python -m unittest tes
 - **公開回覆只能讀目前頻道**：@bot 對話的 `ToolContext.allow_cross_channel=False`。三道防線：工具清單隱藏 `list_channels` 與 `channel_id` 參數 → 參數驗證拒收 → `resolve_channel` 再擋。跨頻道需求交給私密（ephemeral）的 `/懶人包`。**不採用「提示詞叫 AI 不要提」的做法**（無法驗證、各地隱私定義不同）。
 - **提示詞注入**：聊天內容一律包在 `<messages>` 並標成資料；工具全是唯讀；AI 回覆用 `AllowedMentions.none()`。
 - **@bot 對話**：丟到背景執行不阻塞事件、不影響金幣活動；同頻道同時只處理一個；發問者讀不到歷史時不附上下文。
-- **個人化記憶**：只記「使用者自己和機器人的對話」；累積 `AI_MEMORY_CONSOLIDATE_EVERY`（10）輪才整理一次，整理後刪原文，未整理的原文最多留 `AI_MEMORY_PENDING_DAYS`（7）天；筆記上限 500 字；整理失敗保留原文、模型回空白不會覆蓋舊筆記；筆記只在該使用者本人對話時使用；使用者可 `/我的記憶` 查看/清除/開關，**關閉會一併刪除筆記與暫存**；提示詞要求不記敏感資訊。預設開啟（`AI_MEMORY_DEFAULT_ENABLED`）。**使用者要求不存對話長期記錄，所以刻意不做永久對話紀錄。**
+- **個人化記憶**：每人一張條目表，AI 每次只決定「新增哪幾條、刪哪幾條過時的」；每條 ≤100 字、每人最多 30 條（超過刪最舊）、每次最多新增 5 條。**對話原文只放記憶體，從不寫入硬碟**（重啟會丟掉未整理的對話，可接受），累積 `AI_MEMORY_CONSOLIDATE_EVERY`（10）輪才整理一次；整理失敗或 JSON 格式錯誤時保留對話、下次重試；使用者在整理途中清除/關閉會讓該次結果作廢。只記「使用者自己和機器人的對話」，記憶只在該使用者本人對話時使用。使用者可 `/我的記憶` 查看（有編號）、新增、刪除單條、清除全部、開關；**關閉會一併刪除記憶**。提示詞要求不記敏感資訊。預設開啟（`AI_MEMORY_DEFAULT_ENABLED`）。**使用者要求不存對話長期記錄，所以刻意不做永久對話紀錄。**
 - **隨機插話**：`AI_RANDOM_REPLY_CHANNEL_IDS` 留空 = 關閉，**使用者需自行填入頻道 ID 才會啟用**；機率 1%、同頻道冷卻 30 分、訊息至少 8 字、跳過指令與 @bot 訊息；單次便宜呼叫（不給工具、不帶個人記憶、只讀目前頻道）；AI 可輸出 `[SKIP]` 表示不插話；用量記在假使用者 `random` 名下，全伺服器共用每日上限 `AI_RANDOM_REPLY_DAILY_LIMIT`；任何失敗一律靜默。
 - 其他限制：同頻道同時只跑一個懶人包；訊息超過上限請使用者縮小範圍；圖片超過上限略過並註明。
 
