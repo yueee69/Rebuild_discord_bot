@@ -49,7 +49,9 @@ class EmbedPaginator(View):
             for entry in page_data:
                 item = entry.get("item", "未知獎品")
                 time = entry.get("time", "未知時間")
-                embed.add_field(name=f'**{item}**\n{time}', value='────────────────────', inline=False)
+                value = entry.get("value", "────────────────────")  # 選用：field value 可渲染 mention
+                name = entry.get("name", f'**{item}**\n{time}')  # 選用：直接指定 field name
+                embed.add_field(name=name, value=value, inline=False)
 
         return embed
 

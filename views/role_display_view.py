@@ -9,7 +9,7 @@ class Create:
         return get_paginated_embed(
             roles, 
             title = "身分組列表", 
-            description = "*中文翻譯可能有些許偏差", 
+            description = "", 
             interaction = interaction,
             prevent_stealing = True
             )
