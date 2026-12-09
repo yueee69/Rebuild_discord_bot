@@ -56,6 +56,31 @@ XTAL_LOTTERY_PRICE_PER_DRAW = 5
 XTAL_LOTTERY_MIN_DRAWS = 1
 XTAL_LOTTERY_MAX_DRAWS = 25
 
+# ======== ai settings =========
+# 模型名稱（之後換模型只改這裡）
+AI_MODEL_FAST = "claude-haiku-4-5"      # 分段摘要、@bot 日常對話
+AI_MODEL_SMART = "claude-sonnet-4-5"    # 最終合併、複雜推理
+AI_MODEL_GPT = "gpt-4o-mini"            # OpenAI（目前沒有功能使用，保留備用）
+
+# 每百萬 token 價格（美金），用於估算花費；依 Anthropic 官方價目表調整
+# 格式：(輸入, 輸出)。快取讀取 = 輸入 * AI_CACHE_READ_MULTIPLIER，快取寫入 = 輸入 * AI_CACHE_WRITE_MULTIPLIER
+AI_MODEL_PRICES_USD_PER_MTOK = {
+    AI_MODEL_FAST: (1.0, 5.0),
+    AI_MODEL_SMART: (3.0, 15.0),
+    AI_MODEL_GPT: (0.15, 0.6),
+}
+AI_CACHE_READ_MULTIPLIER = 0.1
+AI_CACHE_WRITE_MULTIPLIER = 1.25
+
+# 用量限制：功能完成前先放超大數字（等同無限制），測試完再調整
+AI_UNLIMITED = 1_000_000_000
+AI_SUMMARY_DAILY_LIMIT_PER_USER = AI_UNLIMITED   # 懶人包：每人每日次數（規劃預設 3）
+AI_CHAT_DAILY_LIMIT_PER_USER = AI_UNLIMITED      # 日常對話：每人每日則數（規劃預設 30）
+AI_MONTHLY_BUDGET_USD = AI_UNLIMITED             # 全域月度花費上限（規劃預設 150）
+AI_SUMMARY_MAX_MESSAGES = AI_UNLIMITED           # 單次懶人包訊息上限（規劃預設 5000）
+AI_SUMMARY_MAX_IMAGES = AI_UNLIMITED             # 單次最多圖片數（規劃預設 20）
+AI_COOLDOWN_SECONDS = 0                          # 同一人兩次呼叫的冷卻秒數
+
 # ======== lavalink settings =========
 BASE_DIR = Path(__file__).resolve().parent.parent
 LAVALINK_NODES_FILE = BASE_DIR / "Json" / "lavalink_nodes.json"

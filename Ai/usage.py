@@ -1,0 +1,84 @@
+"""AI 用量與額度檢查。只負責「能不能用」與「記錄用了多少」，不碰 Anthropic API。"""
+import time
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+
+from core import constants
+from managers.ai_usage_manager import AiUsageManager, UsageRecord
+
+KIND_SUMMARY = "summary"
+KIND_CHAT = "chat"
+
+_DAILY_LIMITS = {
+    KIND_SUMMARY: lambda: constants.AI_SUMMARY_DAILY_LIMIT_PER_USER,
+    KIND_CHAT: lambda: constants.AI_CHAT_DAILY_LIMIT_PER_USER,
+}
+
+
+@dataclass(frozen=True)
+class QuotaResult:
+    allowed: bool
+    reason: str = ""   # 不允許時，給使用者看的繁中原因
+
+
+def _now():
+    return datetime.now(timezone(timedelta(hours=constants.TIME_ZONE)))
+
+
+def estimate_cost_usd(model: str, input_tokens: int, output_tokens: int,
+                      cache_read_tokens: int = 0, cache_write_tokens: int = 0) -> float:
+    """依 constants 的價目表估算花費；不認識的模型用最貴的價格，寧可高估。"""
+    prices = constants.AI_MODEL_PRICES_USD_PER_MTOK
+    in_price, out_price = prices.get(model) or max(prices.values())
+    total = (
+        input_tokens * in_price
+        + output_tokens * out_price
+        + cache_read_tokens * in_price * constants.AI_CACHE_READ_MULTIPLIER
+        + cache_write_tokens * in_price * constants.AI_CACHE_WRITE_MULTIPLIER
+    )
+    return total / 1_000_000
+
+
+class UsageService:
+    def __init__(self, manager: AiUsageManager | None = None):
+        self.manager = manager or AiUsageManager()
+
+    def check(self, user_id: int | str, kind: str) -> QuotaResult:
+        """呼叫 API 之前先檢查：全域預算 → 冷卻 → 每人每日次數。"""
+        user_id = str(user_id)
+        now = _now()
+
+        if self.manager.month_cost(now.strftime("%Y-%m")) >= constants.AI_MONTHLY_BUDGET_USD:
+            return QuotaResult(False, "本月 AI 額度已用完，下個月再來吧。")
+
+        last = self.manager.last_call_time(user_id)
+        if last is not None:
+            wait = constants.AI_COOLDOWN_SECONDS - (time.time() - last)
+            if wait > 0:
+                return QuotaResult(False, f"太頻繁了，請 {int(wait) + 1} 秒後再試。")
+
+        limit = _DAILY_LIMITS[kind]()
+        used = self.manager.count_user_calls(user_id, kind, now.strftime("%Y-%m-%d"))
+        if used >= limit:
+            return QuotaResult(False, f"你今天的使用次數已達上限（{limit} 次）。")
+
+        return QuotaResult(True)
+
+    def record(self, user_id: int | str, kind: str, model: str,
+               input_tokens: int, output_tokens: int,
+               cache_read_tokens: int = 0, cache_write_tokens: int = 0) -> float:
+        """呼叫 API 之後記一筆，回傳估算花費（美金）。"""
+        now = _now()
+        cost = estimate_cost_usd(model, input_tokens, output_tokens,
+                                 cache_read_tokens, cache_write_tokens)
+        self.manager.add_record(UsageRecord(
+            user_id=str(user_id), kind=kind, model=model,
+            input_tokens=input_tokens, output_tokens=output_tokens,
+            cache_read_tokens=cache_read_tokens, cache_write_tokens=cache_write_tokens,
+            cost_usd=cost,
+            day_key=now.strftime("%Y-%m-%d"), month_key=now.strftime("%Y-%m"),
+        ))
+        return cost
+
+    def month_cost(self) -> float:
+        return self.manager.month_cost(_now().strftime("%Y-%m"))

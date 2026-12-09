@@ -7,3 +7,4 @@ requests
 typing_extensions
 captcha
 webcolors==1.11.1
+anthropic
