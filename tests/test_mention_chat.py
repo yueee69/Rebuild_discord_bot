@@ -40,8 +40,9 @@ class StubAssistant:
         self.error = None
         self.gate = None
 
-    async def reply(self, ctx, messages):
+    async def reply(self, ctx, messages, **kw):
         self.calls.append((ctx, messages))
+        self.kwargs = kw
         if self.gate:
             await self.gate.wait()
         if self.error:

@@ -1,6 +1,8 @@
 """@bot 對話：被 @ 時自動讀上下文與圖片，交給 AI 助理（可自行呼叫唯讀工具）回覆。"""
 import asyncio
+import random
 import re
+import time
 
 import nextcord
 
@@ -10,10 +12,17 @@ from Ai.tools.attachments import read_image
 from Ai.tools.context import ToolContext, ToolError
 from Ai.tools.messages import fetch_recent, format_message, wrap_messages
 from Ai.tools.permissions import ensure_can_read
-from Ai.usage import KIND_CHAT
+from Ai.usage import KIND_CHAT, KIND_RANDOM, RANDOM_USER_ID
 from core import constants
 
 DISCORD_MESSAGE_LIMIT = 2000
+SKIP_MARK = "[SKIP]"
+
+_RANDOM_SYSTEM = (
+    "這次是你「主動插話」，並沒有人叫你。只在有自然、有趣或有幫助的切入點時，回應一兩句，像朋友插嘴。"
+    "如果沒什麼好說的、話題私密或敏感、大家正在吵架、或你不確定該不該插話，就只輸出 " + SKIP_MARK + "，不要輸出其他任何字。"
+    "不要自我介紹，也不要說你是在主動插話。"
+)
 _NO_PING = nextcord.AllowedMentions.none()   # AI 的輸出絕不能 ping 任何人（含 @everyone）
 
 
@@ -35,14 +44,19 @@ class MentionChat:
         self.bot = bot
         self._assistant = None
         self._memory = None
+        self._random_last: dict[int, float] = {}   # 頻道 → 上次插話（單調時鐘秒數），用於冷卻
         self._busy_channels: set[int] = set()
         self._tasks: set[asyncio.Task] = set()   # 保留參照，避免背景任務被回收
 
     def maybe_handle(self, message) -> None:
         """事件層呼叫。符合條件就丟到背景處理，立刻返回，不影響其他事件處理。"""
-        if not self._is_for_me(message):
+        if self._is_for_me(message):
+            coro = self.handle(message)
+        elif self._should_random_reply(message):
+            coro = self.handle_random(message)
+        else:
             return
-        task = asyncio.ensure_future(self.handle(message))
+        task = asyncio.ensure_future(coro)
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
@@ -52,6 +66,54 @@ class MentionChat:
         if message.guild.id not in constants.ENABLE_COMMAND_USE_GUILDS:
             return False
         return self.bot.user in message.mentions
+
+    def _should_random_reply(self, message) -> bool:
+        """便宜的條件先擋，最後才擲骰子。頻道白名單留空 = 功能關閉。"""
+        channel_id = message.channel.id
+        if channel_id not in constants.AI_RANDOM_REPLY_CHANNEL_IDS:
+            return False
+        if message.author.bot or message.guild is None or message.guild.id not in constants.ENABLE_COMMAND_USE_GUILDS:
+            return False
+        text = (message.content or "").strip()
+        if len(text) < constants.AI_RANDOM_REPLY_MIN_CHARS or text.startswith(("!", "/")):
+            return False
+        if self.bot.user in message.mentions or channel_id in self._busy_channels:
+            return False
+        last = self._random_last.get(channel_id)
+        if last is not None and time.monotonic() - last < constants.AI_RANDOM_REPLY_COOLDOWN_SECONDS:
+            return False
+        return random.random() < constants.AI_RANDOM_REPLY_CHANCE
+
+    async def handle_random(self, message) -> None:
+        """主動插話：失敗或不適合時一律靜默，不打擾使用者。"""
+        channel = message.channel
+        self._random_last[channel.id] = time.monotonic()   # 不論結果都進入冷卻，避免反覆花錢
+        self._busy_channels.add(channel.id)
+        try:
+            assistant = self._get_assistant()
+            ctx = ToolContext(bot=self.bot, guild=message.guild, channel=channel,
+                              asker=message.author, allow_cross_channel=False)
+            try:
+                ensure_can_read(ctx, channel)
+            except ToolError:
+                return
+            if not assistant.usage.reserve(RANDOM_USER_ID, KIND_RANDOM).allowed:
+                return
+
+            recent = await fetch_recent(channel, constants.AI_CHAT_CONTEXT_MESSAGES, None)   # 含這則
+            context = wrap_messages(channel, [format_message(m) for m in recent])
+            prompt = f"{context}\n\n最新一則是 {message.author.display_name} 說的。要插話嗎？"
+            result = await assistant.reply(
+                ctx, [Message("user", [TextBlock(prompt)])], extra_system=_RANDOM_SYSTEM,
+                user_id=RANDOM_USER_ID, tools_enabled=False,
+                max_tokens=constants.AI_RANDOM_REPLY_MAX_TOKENS)
+            text = result.text.strip()
+            if text and SKIP_MARK not in text:
+                await self._reply(message, text)
+        except Exception as e:
+            print(f"(random-reply) failed: {e.__class__.__name__}: {e}")
+        finally:
+            self._busy_channels.discard(channel.id)
 
     def _get_assistant(self):
         if self._assistant is None:

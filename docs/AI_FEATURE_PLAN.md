@@ -1,7 +1,7 @@
 # AI 功能規劃與現況（交接用懶人包）
 
 > 目的：讓下一次對話的 AI 快速理解需求、現況與決策。最後更新：2026-12-10。
-> 狀態：**第 1～6 階段已實作並通過單元測試（共 84 個），尚未用真實 Claude API / Discord 實測。**
+> 狀態：**第 1～6 階段與人設、個人化記憶、隨機插話皆已實作並通過單元測試（共 119 個），尚未用真實 Claude API / Discord 實測。**
 
 ## 1. 專案背景
 
@@ -35,10 +35,13 @@ Ai/
 managers/ai_usage_manager.py   SQLite：database/ai_usage.db，流水帳 ai_usage_log
 features/summarizer.py         分層摘要（200 則一段並行 Haiku → Sonnet 合併）
 features/summary_tool.py       summarize_range 工具（與 /懶人包 共用 Summarizer）
-features/assistant.py          組裝工具 + 系統提示詞，@bot 對話用
+features/assistant.py          組裝工具 + 系統提示詞（含 constants.AI_PERSONA 人設），@bot 對話用
+features/memory.py             個人化記憶：暫存區累積 N 輪 → Haiku 整理成短筆記 → 刪原文
+managers/ai_memory_manager.py  SQLite：database/ai_memory.db（ai_memory 筆記與開關、ai_memory_pending 暫存區）
+commands/impl/memory.py → callbacks/memory_callback.py → views/memory_view.py   /我的記憶（查看/清除/開啟/關閉）
 commands/impl/summary.py → callbacks/summary_callback.py → views/summary_view.py   /懶人包
-events/impl/mention_chat.py    @bot 對話（背景執行，由 message_event.py 呼叫）
-tests/                         unittest（無 pytest）：python -m unittest tests.test_ai_tools tests.test_summarizer tests.test_agent tests.test_mention_chat tests.test_single_channel
+events/impl/mention_chat.py    @bot 對話 + 隨機插話（背景執行，由 message_event.py 呼叫）
+tests/                         unittest（無 pytest）：python -m unittest tests.test_ai_tools tests.test_summarizer tests.test_agent tests.test_mention_chat tests.test_single_channel tests.test_memory tests.test_random_reply
 ```
 
 ## 4. 重要設計決策
@@ -50,6 +53,8 @@ tests/                         unittest（無 pytest）：python -m unittest tes
 - **公開回覆只能讀目前頻道**：@bot 對話的 `ToolContext.allow_cross_channel=False`。三道防線：工具清單隱藏 `list_channels` 與 `channel_id` 參數 → 參數驗證拒收 → `resolve_channel` 再擋。跨頻道需求交給私密（ephemeral）的 `/懶人包`。**不採用「提示詞叫 AI 不要提」的做法**（無法驗證、各地隱私定義不同）。
 - **提示詞注入**：聊天內容一律包在 `<messages>` 並標成資料；工具全是唯讀；AI 回覆用 `AllowedMentions.none()`。
 - **@bot 對話**：丟到背景執行不阻塞事件、不影響金幣活動；同頻道同時只處理一個；發問者讀不到歷史時不附上下文。
+- **個人化記憶**：只記「使用者自己和機器人的對話」；累積 `AI_MEMORY_CONSOLIDATE_EVERY`（10）輪才整理一次，整理後刪原文，未整理的原文最多留 `AI_MEMORY_PENDING_DAYS`（7）天；筆記上限 500 字；整理失敗保留原文、模型回空白不會覆蓋舊筆記；筆記只在該使用者本人對話時使用；使用者可 `/我的記憶` 查看/清除/開關，**關閉會一併刪除筆記與暫存**；提示詞要求不記敏感資訊。預設開啟（`AI_MEMORY_DEFAULT_ENABLED`）。**使用者要求不存對話長期記錄，所以刻意不做永久對話紀錄。**
+- **隨機插話**：`AI_RANDOM_REPLY_CHANNEL_IDS` 留空 = 關閉，**使用者需自行填入頻道 ID 才會啟用**；機率 1%、同頻道冷卻 30 分、訊息至少 8 字、跳過指令與 @bot 訊息；單次便宜呼叫（不給工具、不帶個人記憶、只讀目前頻道）；AI 可輸出 `[SKIP]` 表示不插話；用量記在假使用者 `random` 名下，全伺服器共用每日上限 `AI_RANDOM_REPLY_DAILY_LIMIT`；任何失敗一律靜默。
 - 其他限制：同頻道同時只跑一個懶人包；訊息超過上限請使用者縮小範圍；圖片超過上限略過並註明。
 
 ## 5. 設定位置
@@ -62,11 +67,9 @@ tests/                         unittest（無 pytest）：python -m unittest tes
 - 分段摘要、最終合併、助理的提示詞都沒實測，品質需實際跑後調整。
 - Discord Developer Portal 必須開 **Message Content Intent**。
 - 口頭懶人包的結果目前會讓 AI 再轉述一次（多一次輸出費用且可能走樣）；可考慮工具結果直接回傳不經 AI。
-- 使用者想加的功能（尚未設計/實作）：
-  1. 閒聊人設（固定口吻）：改 `features/assistant.py` 提示詞即可。
-  2. 隨機插話：`on_message` 以 1~2% 機率主動回覆。
-  3. 以用戶 ID 為單位的個人化記憶（AI 從對話偷記筆記）。
-  後兩者會增加費用與隱私風險，需先設計（頻率/冷卻/頻道白名單、記憶內容與可刪除、用 Haiku 低成本整理等）。
+- 隨機插話的頻道白名單目前是空的，要填 `AI_RANDOM_REPLY_CHANNEL_IDS` 才會運作；機率與冷卻需上線後依觀察調整。
+- 個人化記憶預設開啟，建議上線前在伺服器公告，並讓使用者知道有 `/我的記憶`。Discord 開發者政策對儲存訊息內容有規範，上線前請自行確認。
+- 人設在 `constants.AI_PERSONA`，使用者尚未指定想要的口吻，目前是通用的親切簡短風格。
 
 ## 7. 注意事項
 
