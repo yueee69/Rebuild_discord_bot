@@ -81,6 +81,13 @@ AI_SUMMARY_MAX_MESSAGES = AI_UNLIMITED           # 單次懶人包訊息上限�
 AI_SUMMARY_MAX_IMAGES = AI_UNLIMITED             # 單次最多圖片數（規劃預設 20）
 AI_COOLDOWN_SECONDS = 0                          # 同一人兩次呼叫的冷卻秒數
 
+# 懶人包分段摘要參數
+AI_SUMMARY_CHUNK_SIZE = 200              # 每段幾則訊息（分段並行摘要）
+AI_SUMMARY_CONCURRENCY = 5               # 同時進行的分段數
+AI_SUMMARY_CHUNK_MAX_TOKENS = 1500       # 分段摘要輸出上限
+AI_SUMMARY_FINAL_MAX_TOKENS = 2500       # 最終懶人包輸出上限
+
+
 # AI 工具的安全上限（避免單次工具呼叫塞爆上下文；與上面的「用量限制」不同）
 AI_TOOL_MAX_MESSAGES_PER_CALL = 300       # 口頭工具單次最多讀幾則訊息
 AI_TOOL_RESULT_MAX_CHARS = 50_000         # 單次工具結果最大字數，超過截斷

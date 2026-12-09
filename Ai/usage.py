@@ -6,8 +6,13 @@ from datetime import datetime, timedelta, timezone
 from core import constants
 from managers.ai_usage_manager import AiUsageManager, UsageRecord
 
+# 入口種類：一次使用者操作算一次，有每日次數與冷卻限制
 KIND_SUMMARY = "summary"
 KIND_CHAT = "chat"
+# 子呼叫種類：入口內部的多次 API 呼叫（分段摘要、工具迴圈），只受全域月度預算限制，
+# 不重複計入每日次數與冷卻。入口要先用 UsageService.reserve() 登記一次。
+KIND_SUMMARY_PART = "summary_part"
+KIND_CHAT_PART = "chat_part"
 
 _DAILY_LIMITS = {
     KIND_SUMMARY: lambda: constants.AI_SUMMARY_DAILY_LIMIT_PER_USER,
@@ -43,13 +48,30 @@ class UsageService:
     def __init__(self, manager: AiUsageManager | None = None):
         self.manager = manager or AiUsageManager()
 
+    def reserve(self, user_id: int | str, kind: str) -> QuotaResult:
+        """
+        入口用：檢查通過就立刻登記一筆（0 花費），算這個人用掉一次。
+        先登記再執行，同一個人同時發多個請求也無法繞過每日次數。
+        執行失敗不退還次數（避免用失敗請求反覆消耗額度）。
+        """
+        result = self.check(user_id, kind)
+        if result.allowed:
+            self.record(user_id, kind, "-", 0, 0)
+        return result
+
     def check(self, user_id: int | str, kind: str) -> QuotaResult:
-        """呼叫 API 之前先檢查：全域預算 → 冷卻 → 每人每日次數。"""
+        """
+        呼叫 API 之前先檢查。
+        子呼叫種類只檢查全域預算；入口種類另外檢查冷卻與每人每日次數。
+        """
         user_id = str(user_id)
         now = _now()
 
         if self.manager.month_cost(now.strftime("%Y-%m")) >= constants.AI_MONTHLY_BUDGET_USD:
             return QuotaResult(False, "本月 AI 額度已用完，下個月再來吧。")
+
+        if kind not in _DAILY_LIMITS:
+            return QuotaResult(True)
 
         last = self.manager.last_call_time(user_id)
         if last is not None:
