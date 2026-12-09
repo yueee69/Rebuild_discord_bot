@@ -141,6 +141,13 @@ class MemoryService:
     def list_entries(self, user_id: int | str) -> list[str]:
         return [text for _, text in self.manager.list_entries(str(user_id))]
 
+    def entries_with_ids(self, user_id: int | str) -> list[tuple[int, str]]:
+        """給面板用：(id, 內容)，由舊到新。只含這個人自己的。"""
+        return self.manager.list_entries(str(user_id))
+
+    def is_enabled(self, user_id: int | str) -> bool:
+        return self.manager.is_enabled(str(user_id))
+
     def add_entry(self, user_id: int | str, text: str) -> bool:
         """使用者手動新增。回傳是否成功（空白、重複、已達上限都會失敗）。"""
         user_id, text = str(user_id), text.strip()[:constants.AI_MEMORY_ENTRY_MAX_CHARS]
@@ -150,13 +157,23 @@ class MemoryService:
         self.manager.add_entries(user_id, [text])
         return True
 
-    def delete_entry(self, user_id: int | str, position: int) -> bool:
-        """依 /我的記憶 查看時顯示的編號（從 1 開始）刪除。"""
+    def delete_entry(self, user_id: int | str, entry_id: int) -> bool:
+        """刪除一條。id 不屬於這個人（或已不存在）就回 False，不會動到別人的資料。"""
         user_id = str(user_id)
-        existing = self.manager.list_entries(user_id)
-        if not 1 <= position <= len(existing):
+        if entry_id not in {i for i, _ in self.manager.list_entries(user_id)}:
             return False
-        self.manager.delete_entries(user_id, [existing[position - 1][0]])
+        self.manager.delete_entries(user_id, [entry_id])
+        return True
+
+    def update_entry(self, user_id: int | str, entry_id: int, text: str) -> bool:
+        """修改一條。空白、與其他條重複、或不屬於這個人都會失敗。"""
+        user_id, text = str(user_id), text.strip()[:constants.AI_MEMORY_ENTRY_MAX_CHARS]
+        existing = self.manager.list_entries(user_id)
+        if not text or entry_id not in {i for i, _ in existing}:
+            return False
+        if any(t == text for i, t in existing if i != entry_id):
+            return False
+        self.manager.update_entry(user_id, entry_id, text)
         return True
 
     def clear(self, user_id: int | str) -> None:

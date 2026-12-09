@@ -271,23 +271,43 @@ class ConsolidateTests(Base):
 
 
 class UserControlTests(Base):
-    def test_add_delete_by_position_and_clear(self):
+    def ids(self, user):
+        return [i for i, _ in self.service.entries_with_ids(user)]
+
+    def test_add_delete_by_id_and_clear(self):
         self.assertTrue(self.service.add_entry(1, "  喜歡貓  "))
         self.assertTrue(self.service.add_entry(1, "愛喝茶"))
         self.assertFalse(self.service.add_entry(1, "喜歡貓"))   # 重複
         self.assertFalse(self.service.add_entry(1, "   "))      # 空白
         self.assertEqual(self.service.list_entries(1), ["喜歡貓", "愛喝茶"])
+        first, second = self.ids(1)
         self.assertFalse(self.service.delete_entry(1, 0))
-        self.assertFalse(self.service.delete_entry(1, 3))
-        self.assertTrue(self.service.delete_entry(1, 1))
+        self.assertFalse(self.service.delete_entry(1, second + 100))
+        self.assertTrue(self.service.delete_entry(1, first))
+        self.assertFalse(self.service.delete_entry(1, first))   # 已刪過
         self.assertEqual(self.service.list_entries(1), ["愛喝茶"])
         self.service.clear(1)
         self.assertEqual(self.service.list_entries(1), [])
 
+    def test_update_entry(self):
+        self.service.add_entry(1, "甲")
+        self.service.add_entry(1, "乙")
+        first, second = self.ids(1)
+        self.assertTrue(self.service.update_entry(1, first, "  丙  "))
+        self.assertEqual(self.service.list_entries(1), ["丙", "乙"])
+        self.assertFalse(self.service.update_entry(1, first, "乙"))      # 與其他條重複
+        self.assertTrue(self.service.update_entry(1, first, "丙"))       # 改成自己原本的內容沒問題
+        self.assertFalse(self.service.update_entry(1, first, "  "))      # 空白
+        self.assertFalse(self.service.update_entry(1, 9999, "x"))        # 不存在
+        self.assertTrue(self.service.update_entry(1, first, "字" * 500))
+        self.assertEqual(len(self.service.list_entries(1)[0]), constants.AI_MEMORY_ENTRY_MAX_CHARS)
+
     def test_user_cannot_touch_others(self):
         self.service.add_entry(1, "甲的")
         self.service.add_entry(2, "乙的")
-        self.service.delete_entry(1, 1)
+        theirs = self.ids(2)[0]
+        self.assertFalse(self.service.delete_entry(1, theirs))           # 甲拿乙的 id 想刪
+        self.assertFalse(self.service.update_entry(1, theirs, "被改掉"))
         self.assertEqual(self.service.list_entries(2), ["乙的"])
         self.service.clear(1)
         self.assertEqual(self.service.list_entries(2), ["乙的"])

@@ -106,6 +106,14 @@ class AiMemoryManager(SingletonSQLiteManager):
             )
             self.conn.commit()
 
+    def update_entry(self, user_id: str, entry_id: int, text: str) -> None:
+        """只改屬於這個人的條目。"""
+        with self._lock:
+            self.cursor.execute(
+                "UPDATE ai_memory_entries SET text = ? WHERE id = ? AND user_id = ?", (text, entry_id, user_id)
+            )
+            self.conn.commit()
+
     def trim_to(self, user_id: str, max_entries: int) -> None:
         """超過上限就刪最舊的。"""
         with self._lock:
