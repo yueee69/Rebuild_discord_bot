@@ -1,4 +1,5 @@
 """@bot 對話：被 @ 時自動讀上下文與圖片，交給 AI 助理（可自行呼叫唯讀工具）回覆。"""
+import traceback
 import asyncio
 import random
 import re
@@ -112,6 +113,7 @@ class MentionChat:
                 await self._reply(message, text)
         except Exception as e:
             print(f"(random-reply) failed: {e.__class__.__name__}: {e}")
+            traceback.print_exc()
         finally:
             self._busy_channels.discard(channel.id)
 
@@ -169,6 +171,7 @@ class MentionChat:
             self._refund_if_enabled(reserved)
         except Exception as e:
             print(f"(mention-chat) failed: {e.__class__.__name__}: {e}")
+            traceback.print_exc()
             await self._reply(message, "我這邊出了點問題，請稍後再試。")
             self._refund_if_enabled(reserved)
         finally:

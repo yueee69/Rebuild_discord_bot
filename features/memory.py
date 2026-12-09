@@ -1,4 +1,5 @@
 """個人化記憶：對話暫存在記憶體，累積 N 輪後由 AI 整理成一條條短記憶，存進資料庫。"""
+import traceback
 import asyncio
 import json
 import time
@@ -92,6 +93,7 @@ class MemoryService:
         except Exception as e:
             # 失敗不丟對話，下次累積時會再試
             print(f"(memory) consolidate failed for {user_id}: {e.__class__.__name__}: {e}")
+            traceback.print_exc()
         finally:
             self._consolidating.discard(user_id)
 

@@ -223,3 +223,29 @@ class AssistantTests(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProviderParamTests(unittest.TestCase):
+    """Claude API / SDK 已不接受 temperature；送出去會直接報錯，所以 provider 必須忽略它。"""
+
+    def test_claude_provider_never_sends_temperature(self):
+        import os
+        from unittest.mock import AsyncMock
+        from Ai.providers.claude_provider import ClaudeProvider
+        os.environ.setdefault("CLAUDE_KEY", "x")
+        provider = ClaudeProvider()
+        usage = MagicMock(input_tokens=1, output_tokens=1, cache_read_input_tokens=0, cache_creation_input_tokens=0)
+        block = MagicMock(type="text", text="ok")
+        provider._client.messages.create = AsyncMock(
+            return_value=MagicMock(content=[block], usage=usage, stop_reason="end_turn"))
+        asyncio.run(provider.generate(model="m", messages=[Message("user", "hi")], temperature=0.3, system="s"))
+        sent = provider._client.messages.create.call_args.kwargs
+        self.assertNotIn("temperature", sent)
+
+    def test_cost_estimate_uses_current_prices(self):
+        from Ai.usage import estimate_cost_usd
+        # Sonnet 5.5：輸入 $2、輸出 $10、快取命中 0.05 倍
+        self.assertAlmostEqual(estimate_cost_usd(constants.AI_MODEL_SMART, 1_000_000, 1_000_000), 12.0)
+        self.assertAlmostEqual(estimate_cost_usd(constants.AI_MODEL_SMART, 0, 0, cache_read_tokens=1_000_000), 0.1)
+        # Haiku 4.5：快取命中 0.1 倍
+        self.assertAlmostEqual(estimate_cost_usd(constants.AI_MODEL_FAST, 0, 0, cache_read_tokens=1_000_000), 0.1)

@@ -43,7 +43,8 @@ def estimate_cost_usd(model: str, input_tokens: int, output_tokens: int,
     total = (
         input_tokens * in_price
         + output_tokens * out_price
-        + cache_read_tokens * in_price * constants.AI_CACHE_READ_MULTIPLIER
+        + cache_read_tokens * in_price * constants.AI_CACHE_READ_MULTIPLIER_BY_MODEL.get(
+            model, constants.AI_CACHE_READ_MULTIPLIER)
         + cache_write_tokens * in_price * constants.AI_CACHE_WRITE_MULTIPLIER
     )
     return total / 1_000_000

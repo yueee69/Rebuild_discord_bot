@@ -53,8 +53,8 @@ class ClaudeProvider(AiProvider):
                                      "cache_control": {"type": "ephemeral"}}]
             else:
                 params["system"] = system
-        if temperature is not None:
-            params["temperature"] = temperature
+        # temperature 刻意不送：目前的 Claude API / SDK 已不接受這個參數（送了會直接報錯）。
+        # 介面保留 temperature 是為了 GPT provider，這裡收到就忽略。
         if tools:
             params["tools"] = [{"name": t.name, "description": t.description,
                                 "input_schema": t.input_schema} for t in tools]

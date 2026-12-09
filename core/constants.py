@@ -59,17 +59,19 @@ XTAL_LOTTERY_MAX_DRAWS = 25
 # ======== ai settings =========
 # 模型名稱（之後換模型只改這裡）
 AI_MODEL_FAST = "claude-haiku-4-5"      # 分段摘要、@bot 日常對話
-AI_MODEL_SMART = "claude-sonnet-4-5"    # 最終合併、複雜推理
+AI_MODEL_SMART = "claude-sonnet-5-5"    # 最終合併、複雜推理（舊的 claude-sonnet-4-5 已於 2026-11-30 下線）
 AI_MODEL_GPT = "gpt-4o-mini"            # OpenAI（目前沒有功能使用，保留備用）
 
-# 每百萬 token 價格（美金），用於估算花費；依 Anthropic 官方價目表調整
-# 格式：(輸入, 輸出)。快取讀取 = 輸入 * AI_CACHE_READ_MULTIPLIER，快取寫入 = 輸入 * AI_CACHE_WRITE_MULTIPLIER
+# 每百萬 token 價格（美金），用於估算花費。來源：https://platform.claude.com/docs/en/about-claude/pricing（2026-12-10 查）
+# 格式：(輸入, 輸出)。快取讀取 = 輸入 * 倍率，快取寫入 = 輸入 * AI_CACHE_WRITE_MULTIPLIER
+# 換模型時要同步更新；不認識的模型會用表中最貴的價格估算（寧可高估）
 AI_MODEL_PRICES_USD_PER_MTOK = {
     AI_MODEL_FAST: (1.0, 5.0),
-    AI_MODEL_SMART: (3.0, 15.0),
+    AI_MODEL_SMART: (2.0, 10.0),
     AI_MODEL_GPT: (0.15, 0.6),
 }
-AI_CACHE_READ_MULTIPLIER = 0.1
+AI_CACHE_READ_MULTIPLIER = 0.1                         # 預設的快取命中倍率
+AI_CACHE_READ_MULTIPLIER_BY_MODEL = {AI_MODEL_SMART: 0.05}   # Sonnet 5.5 的快取命中只要 0.05 倍
 AI_CACHE_WRITE_MULTIPLIER = 1.25
 
 # 用量限制：功能完成前先放超大數字（等同無限制），測試完再調整

@@ -1,3 +1,4 @@
+import traceback
 import nextcord
 from nextcord import Interaction
 
@@ -33,4 +34,5 @@ class Main_handler:
             return Create.error(str(e))
         except Exception as e:
             print(f"(summary) failed: {e.__class__.__name__}: {e}")
+            traceback.print_exc()
             return Create.error("整理時發生未預期的錯誤，請稍後再試。")
