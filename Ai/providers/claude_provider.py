@@ -16,8 +16,11 @@ def _block_to_api(block) -> dict:
     if isinstance(block, ToolUseBlock):
         return {"type": "tool_use", "id": block.id, "name": block.name, "input": block.input}
     if isinstance(block, ToolResultBlock):
+        content = block.content
+        if not isinstance(content, str):
+            content = [_block_to_api(b) for b in content]
         return {"type": "tool_result", "tool_use_id": block.tool_use_id,
-                "content": block.content, "is_error": block.is_error}
+                "content": content, "is_error": block.is_error}
     raise TypeError(f"不支援的區塊：{type(block)}")
 
 

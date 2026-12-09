@@ -34,7 +34,7 @@ class ToolUseBlock:
 @dataclass
 class ToolResultBlock:
     tool_use_id: str
-    content: str
+    content: "str | list[TextBlock | ImageBlock]"   # 工具可回傳文字，或文字加圖片
     is_error: bool = False
 
 

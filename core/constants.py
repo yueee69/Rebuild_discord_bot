@@ -81,6 +81,14 @@ AI_SUMMARY_MAX_MESSAGES = AI_UNLIMITED           # 單次懶人包訊息上限�
 AI_SUMMARY_MAX_IMAGES = AI_UNLIMITED             # 單次最多圖片數（規劃預設 20）
 AI_COOLDOWN_SECONDS = 0                          # 同一人兩次呼叫的冷卻秒數
 
+# AI 工具的安全上限（避免單次工具呼叫塞爆上下文；與上面的「用量限制」不同）
+AI_TOOL_MAX_MESSAGES_PER_CALL = 300       # 口頭工具單次最多讀幾則訊息
+AI_TOOL_RESULT_MAX_CHARS = 50_000         # 單次工具結果最大字數，超過截斷
+AI_MESSAGE_MAX_CHARS = 1_500              # 單則訊息超過會截斷
+AI_REPLY_SNIPPET_CHARS = 50               # 回覆對象的訊息只附前幾個字
+AI_IMAGE_MAX_BYTES = 5 * 1024 * 1024      # 單張圖片大小上限（Claude 上限為 5MB）
+AI_IMAGE_TYPES = ("image/png", "image/jpeg", "image/gif", "image/webp")
+
 # ======== lavalink settings =========
 BASE_DIR = Path(__file__).resolve().parent.parent
 LAVALINK_NODES_FILE = BASE_DIR / "Json" / "lavalink_nodes.json"
