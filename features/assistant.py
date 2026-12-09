@@ -10,7 +10,7 @@ from core import constants
 from features.summarizer import Summarizer
 from features.summary_tool import make_summary_tool
 
-_SYSTEM = """你是 Discord 伺服器裡的 AI 助理，使用繁體中文，語氣自然友善、簡潔。
+_SYSTEM = """你是 Discord 伺服器裡的 AI 助理，使用繁體中文。{persona}
 目前時間：{now}（UTC+8）。目前頻道：#{channel}（ID {channel_id}）。對你說話的人：{asker}。
 
 你可以使用工具查看聊天紀錄、圖片與成員資訊，用來理解你不懂的話題。使用原則：
@@ -32,13 +32,18 @@ class Assistant:
     @staticmethod
     def build_system(ctx: ToolContext) -> str:
         now = datetime.now(timezone(timedelta(hours=constants.TIME_ZONE))).strftime("%Y-%m-%d %H:%M")
-        system = _SYSTEM.format(now=now, channel=ctx.channel.name, channel_id=ctx.channel.id,
+        system = _SYSTEM.format(persona=constants.AI_PERSONA, now=now, channel=ctx.channel.name, channel_id=ctx.channel.id,
                                 asker=ctx.asker.display_name)
         if not ctx.allow_cross_channel:
             system += ("\n- 這個對話是公開的，你只能讀取目前這個頻道，無法查看其他頻道。"
                        "被要求看別的頻道時，請告訴對方改用 /懶人包 指令（只有本人看得到）。")
         return system
 
-    async def reply(self, ctx: ToolContext, messages: list[Message]) -> AgentResult:
-        """呼叫端要先登記入口額度（usage.reserve(KIND_CHAT)）。"""
-        return await self.agent.run(ctx, messages, system=self.build_system(ctx))
+    async def reply(self, ctx: ToolContext, messages: list[Message], *, extra_system: str = "",
+                    user_id: int | str | None = None, tools_enabled: bool = True,
+                    max_tokens: int | None = None) -> AgentResult:
+        """呼叫端要先登記入口額度（usage.reserve）。extra_system 會接在系統提示詞後面。"""
+        system = self.build_system(ctx) + (f"\n{extra_system}" if extra_system else "")
+        return await self.agent.run(ctx, messages, system=system, user_id=user_id,
+                                    tools_enabled=tools_enabled,
+                                    max_tokens=max_tokens or constants.AI_CHAT_MAX_TOKENS)

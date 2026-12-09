@@ -87,6 +87,28 @@ AI_REFUND_ON_FAILURE = False                    # 執行失敗是否退還每日
 AI_AGENT_MAX_ROUNDS = 6                          # AI 工具迴圈最多幾輪（每輪 = 一次模型呼叫），防止無限呼叫工具
 AI_AGENT_TOOL_CHAR_BUDGET = 300_000                 # 一次對話中所有工具結果的總字數上限，超過就不再開放工具、強制回答
 
+# 人設：機器人聊天時的口吻（想換風格只改這段）
+AI_PERSONA = (
+    "語氣自然、親切，像朋友聊天，不要像客服。回覆以簡短為主（一般 1～3 句），"
+    "有人認真問問題才詳細回答。偶爾可以幽默，但不要刻意賣萌，也不要大量使用表情符號。"
+)
+
+# 個人化記憶：累積 N 輪對話後批次整理成筆記；整理後原文刪除，只留筆記
+AI_MEMORY_DEFAULT_ENABLED = True
+AI_MEMORY_CONSOLIDATE_EVERY = 10          # 累積幾輪對話整理一次
+AI_MEMORY_PENDING_DAYS = 7                # 還沒整理的原文最多保留幾天，過期刪除
+AI_MEMORY_NOTES_MAX_CHARS = 500           # 每人筆記字數上限
+AI_MEMORY_TURN_MAX_CHARS = 1_000          # 暫存單輪對話每邊的字數上限
+AI_MEMORY_MAX_TOKENS = 600                # 整理筆記的輸出上限
+
+# 隨機插話：on_message 以小機率主動回覆（頻道白名單留空 = 關閉）
+AI_RANDOM_REPLY_CHANCE = 0.01             # 每則訊息觸發機率
+AI_RANDOM_REPLY_CHANNEL_IDS = ()          # 允許插話的頻道 ID；留空代表關閉此功能
+AI_RANDOM_REPLY_COOLDOWN_SECONDS = 1800   # 同頻道兩次插話最短間隔
+AI_RANDOM_REPLY_MIN_CHARS = 8             # 觸發訊息至少幾個字（太短的不接）
+AI_RANDOM_REPLY_DAILY_LIMIT = AI_UNLIMITED  # 全伺服器每日插話次數上限
+AI_RANDOM_REPLY_MAX_TOKENS = 300          # 插話長度上限
+
 # 懶人包分段摘要參數
 AI_SUMMARY_CHUNK_SIZE = 200              # 每段幾則訊息（分段並行摘要）
 AI_SUMMARY_CONCURRENCY = 5               # 同時進行的分段數

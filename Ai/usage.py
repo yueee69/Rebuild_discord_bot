@@ -13,10 +13,14 @@ KIND_CHAT = "chat"
 # 不重複計入每日次數與冷卻。入口要先用 UsageService.reserve() 登記一次。
 KIND_SUMMARY_PART = "summary_part"
 KIND_CHAT_PART = "chat_part"
+KIND_MEMORY_PART = "memory_part"   # 背景整理個人化記憶，只受全域月度預算限制
+KIND_RANDOM = "random"   # 隨機插話：入口種類，用量記在假使用者 RANDOM_USER_ID 名下（全伺服器共用每日上限）
+RANDOM_USER_ID = "random"
 
 _DAILY_LIMITS = {
     KIND_SUMMARY: lambda: constants.AI_SUMMARY_DAILY_LIMIT_PER_USER,
     KIND_CHAT: lambda: constants.AI_CHAT_DAILY_LIMIT_PER_USER,
+    KIND_RANDOM: lambda: constants.AI_RANDOM_REPLY_DAILY_LIMIT,
 }
 
 

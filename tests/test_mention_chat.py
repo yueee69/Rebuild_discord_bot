@@ -20,6 +20,18 @@ GUILD_ID = constants.ENABLE_COMMAND_USE_GUILDS[0]
 BOT_ID = 999
 
 
+class StubMemory:
+    def __init__(self):
+        self.notes = {}
+        self.recorded = []
+
+    def notes_for(self, user_id):
+        return self.notes.get(user_id, "")
+
+    def record_turn(self, user_id, user_text, bot_text):
+        self.recorded.append((user_id, user_text, bot_text))
+
+
 class StubAssistant:
     def __init__(self, usage, text="你好呀"):
         self.usage = usage
@@ -62,6 +74,8 @@ class Base(unittest.TestCase):
         self.chat = mc.MentionChat(self.bot)
         self.assistant = StubAssistant(self.usage)
         self.chat._assistant = self.assistant
+        self.memory = StubMemory()
+        self.chat._memory = self.memory
 
         self.ctx, self.channel = make_ctx()
         self.channel.guild.id = GUILD_ID
@@ -188,6 +202,29 @@ class HandleTests(Base):
             self.handle(m)
         blocks = self.assistant.calls[0][1][0].content
         self.assertEqual(sum(isinstance(b, ImageBlock) for b in blocks), 3)
+
+    def test_memory_notes_injected_for_asker_only(self):
+        self.memory.notes = {42: "- 喜歡貓", 7: "- 別人的秘密"}
+        self.handle(self.make_message())
+        text = " ".join(b.text for b in self.assistant.calls[0][1][0].content if hasattr(b, "text"))
+        self.assertIn("喜歡貓", text)
+        self.assertNotIn("別人的秘密", text)
+
+    def test_no_notes_block_when_empty(self):
+        self.handle(self.make_message())
+        text = " ".join(b.text for b in self.assistant.calls[0][1][0].content if hasattr(b, "text"))
+        self.assertNotIn("記憶筆記", text)
+
+    def test_turn_recorded_after_successful_reply(self):
+        self.handle(self.make_message())
+        self.assertEqual(self.memory.recorded, [(42, "你好", "你好呀")])
+
+    def test_turn_not_recorded_on_failure_or_empty_reply(self):
+        self.assistant.error = RuntimeError("x")
+        self.handle(self.make_message())
+        self.assistant.error, self.assistant.text = None, ""
+        self.handle(self.make_message())
+        self.assertEqual(self.memory.recorded, [])
 
     def test_only_mention_costs_nothing(self):
         m = self.make_message(f"<@{BOT_ID}>")

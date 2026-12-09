@@ -37,10 +37,12 @@ class Agent:
     async def run(self, ctx: ToolContext, messages: list[Message], *,
                   system: str | None = None, model: str | None = None,
                   kind: str = KIND_CHAT_PART, max_tokens: int = 1500,
-                  max_rounds: int | None = None) -> AgentResult:
+                  max_rounds: int | None = None, user_id: int | str | None = None,
+                  tools_enabled: bool = True) -> AgentResult:
+        """user_id：用量記在誰名下，省略則為發問者。tools_enabled=False 時整個對話不提供工具。"""
         max_rounds = max_rounds or constants.AI_AGENT_MAX_ROUNDS
         history = list(messages)
-        specs = self.registry.specs(ctx)
+        specs = self.registry.specs(ctx) if tools_enabled else []
         tools_used: list[str] = []
         tool_chars = 0
 
@@ -51,7 +53,7 @@ class Agent:
             allow_tools = bool(specs) and not last_round and not out_of_budget
 
             response: AiResponse = await self.client.generate(
-                user_id=ctx.asker.id, kind=kind, messages=history, system=system,
+                user_id=user_id if user_id is not None else ctx.asker.id, kind=kind, messages=history, system=system,
                 model=model, max_tokens=max_tokens, tools=specs if allow_tools else None,
             )
 
