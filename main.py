@@ -33,31 +33,34 @@ def resolve_extension_name(cog_name):
 
 # 這裡建個指令讓你可以載入Cog
 @bot.command()
+@commands.is_owner()
 async def load(ctx, cog_name):
     try:
         bot.load_extension(resolve_extension_name(cog_name))
-    except:
-        await ctx.send('Failed.')
+    except Exception as exc:
+        await ctx.send(f'Failed: {exc.__class__.__name__}')
         return
     await ctx.send('load success!')
 
 # 這裡建個指令讓你可以卸載Cog
 @bot.command()
+@commands.is_owner()
 async def unload(ctx, cog_name):
     try:
         bot.unload_extension(resolve_extension_name(cog_name))
-    except:
-        await ctx.send('Failed.')
+    except Exception as exc:
+        await ctx.send(f'Failed: {exc.__class__.__name__}')
         return
     await ctx.send('unload success!')
 
 # 這裡建個指令讓你可以重新載入Cog
 @bot.command()
+@commands.is_owner()
 async def reload(ctx, cog_name):
     try:
         bot.reload_extension(resolve_extension_name(cog_name))
-    except:
-        await ctx.send('Failed.')
+    except Exception as exc:
+        await ctx.send(f'Failed: {exc.__class__.__name__}')
         return
     await ctx.send('reload success!')
     
@@ -84,7 +87,7 @@ def main():
                 
     except Exception as e:
         error_class = e.__class__.__name__
-        detail = e.args[0]
+        detail = e.args[0] if e.args else e
         cl, exe, tb = sys.exc_info()
         lastCallStack = traceback.extract_tb(tb)[-1]
         fileName = lastCallStack[0]

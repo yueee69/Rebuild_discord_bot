@@ -15,7 +15,7 @@ class Toolkit():
     @classmethod
     def get_greeting(self) -> str:
         hour = self.get_period_time(only_hour = True)
-        return "早安" if 4 < hour < 12 else "午安" if 13 < hour < 18 else "晚安"
+        return "早安" if 5 <= hour < 12 else "午安" if 12 <= hour < 18 else "晚安"
 
     @classmethod
     def get_time(self) -> timedelta:

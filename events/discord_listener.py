@@ -1,3 +1,5 @@
+import traceback
+
 from nextcord.ext import commands
 from nextcord.ext import tasks
 from core import constants
@@ -39,7 +41,12 @@ class Discord_Event(commands.Cog):
 
     @tasks.loop(seconds=constants.VOICE_REWARD_CHECK_INTERVAL_SECONDS)
     async def voice_reward_loop(self):
-        await self.voice_coin_activity.check_voice_channels()
+        # 例外不能逃出迴圈，否則 tasks.loop 會永久停止
+        try:
+            await self.voice_coin_activity.check_voice_channels()
+        except Exception:
+            print("(voice reward) check failed:")
+            traceback.print_exc()
 
     @voice_reward_loop.before_loop
     async def before_voice_reward_loop(self):
@@ -47,7 +54,11 @@ class Discord_Event(commands.Cog):
 
     @tasks.loop(seconds=constants.DAILY_EVENT_CHECK_INTERVAL_SECONDS)
     async def daily_event_loop(self):
-        await self.daily_event.run_if_needed()
+        try:
+            await self.daily_event.run_if_needed()
+        except Exception:
+            print("(daily event) run failed:")
+            traceback.print_exc()
 
     @daily_event_loop.before_loop
     async def before_daily_event_loop(self):

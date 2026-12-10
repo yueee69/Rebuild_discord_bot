@@ -18,6 +18,7 @@
 | Lavalink 設定缺檔讓 bot 起不來（A-C2） | ✅ | 靜態檔改為選用 |
 | 音樂節點不穩定 | ✅ | 節點池（公開清單 API＋探測＋備援），不再依賴靜態清單 |
 | 商店折扣與大獎機率（E-M2、E-M3） | ✅ | 折扣 80～99%；大獎有效機率約 0.50% |
+| 背景迴圈／全域錯誤處理／問候語（A-C1、A-H7、U-H6） | ✅ | 見下表 |
 | 用戶物件過期導致扣款丟失（E-H1） | ✅ | `UserManager` 重載改為就地更新 |
 | 轉帳／兌換非原子（A-C3、E-M6） | ✅ | 新增 `transfer()` 與 `batch()`，單次 commit |
 
@@ -56,13 +57,13 @@
 
 | 編號 | 嚴重度 | 問題 | 狀態 |
 |---|---|---|---|
-| A-C1 | Critical | `voice_reward_loop`／`daily_event_loop` 沒有錯誤處理，一次例外即永久停擺；`daily_event` 中途失敗會重複已完成步驟（如商店重抽） | ⬜ |
+| A-C1 | Critical | `voice_reward_loop`／`daily_event_loop` 沒有錯誤處理，一次例外即永久停擺；`daily_event` 中途失敗會重複已完成步驟（如商店重抽） | ✅ 兩個背景迴圈加上錯誤保護；每日事件改為分步記錄完成日期，失敗只重試失敗的步驟（有測試） |
 | A-C2 | Critical | `constants` 於 import 時讀 `lavalink_nodes.json`，缺檔整個 bot 起不來 | ✅ |
 | A-C3 | Critical | 轉帳非原子，兩次 commit 之間崩潰會讓金幣消失；`exchange_fortune` 同理 | ✅ 同 E-M6（有測試） |
 | A-H4 | High | `new_bot.` 與無前綴 import 並存，同一模組可能載入兩份、產生兩個 singleton | ⬜ |
 | A-H5 | High | 阻塞 I/O 在 event loop：`character_exp_calculator` 的同步 `requests.get`（最長 20 秒）、DP 計算 | ⬜ |
 | A-H6 | High | `UserDatas`／`reset_daily_activity_if_needed` 重建物件與 commit 風暴（同 E-H1、E-M7） | ⚠️ `UserDatas` 與重載已改為就地更新、每日重置單次 commit；`ranks/base.py` 用 `dir(manager)` 找 dict 屬性的做法仍脆弱 |
-| A-H7 | High | 無全域指令錯誤處理；`main.py` 的 `load/unload/reload` 無 owner 限制且用裸 `except` | ⬜ |
+| A-H7 | High | 無全域指令錯誤處理；`main.py` 的 `load/unload/reload` 無 owner 限制且用裸 `except` | ✅ 新增 `events/error_handler.py` 全域錯誤處理（記錄＋回覆用戶）；`load/unload/reload` 限 owner 並改用 `except Exception` |
 | A-M8 | Medium | 共用 cursor 與 `check_same_thread=False`；`close()` 失敗時連線洩漏 | ⬜ |
 | A-M9 | Medium | `dump_jsons` 非原子寫入、成功時無回傳值、裸 `except` | ⬜ |
 | A-M10 | Medium | `requirements.txt` 幾乎未釘版本；缺 `Pillow`、`pytest` 等 | ⬜ |
@@ -83,7 +84,7 @@
 | U-H3 | High | 音樂面板「節點資訊」任何同伺服器成員可看到 Host/Port/Session ID | ⚠️ 節點改為公開節點，洩漏風險降低，但按鈕仍未限制權限 |
 | U-H4 | High | 每日商店「一天一件」只在購買時才告知；價格未標單位 | ⬜ |
 | U-H5 | High | 轉帳驗證碼答案放在 custom_id，客戶端可直接讀出 | ⬜ |
-| U-H6 | High | 問候語時段錯誤（12、13、4 時顯示「晚安」） | ⬜ |
+| U-H6 | High | 問候語時段錯誤（12、13、4 時顯示「晚安」） | ✅ 5～11 時早安、12～17 時午安，其餘晚安（有測試） |
 | U-M1 | Medium | 排行榜第 6 名以後顯示「無排名」；選單文字與標題不符；`RankSelectView` 無擁有者驗證 | ⬜ |
 | U-M2 | Medium | 貨幣用語混用（鮭魚幣／眾神幣／陽壽）、千分位不一致 | ⬜ |
 | U-M2b | Medium | 抽獎標題「這波純賺不虧」不論結果都顯示；道具 10 連抽選項未標價格與限制 | ⬜ |
@@ -99,8 +100,8 @@
 
 ## 五、建議處理順序
 
-1. ~~E-H1、A-C3~~（已完成）
-2. **A-C1**（背景迴圈保護）、**A-H7**（全域錯誤處理與 owner 限制）
+1. ~~E-H1、A-C3、A-C1、A-H7、U-H6~~（已完成）
+2. **A-H4**（import 路徑統一）、**A-H5**（阻塞 I/O）、**A-M9**（`dump_jsons` 原子寫入）
 3. **重新開放經濟前必做：** E-M3 的「一般」池數值。E-C1、E-H3、E-M1 為作者的設計決定
 4. **U-H1～H6**（隱私、驗證碼、問候語等低風險修正）
 5. 其餘 Medium／Low 依需要排入
