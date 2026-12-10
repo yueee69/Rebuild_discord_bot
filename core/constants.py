@@ -36,20 +36,24 @@ DAILY_SHOP_DISABLED_VISIBLE_ITEM_KEYWORDS = ("RPG金幣", "RPG 金幣")
 DAILY_SHOP_RANDOM_GOODS_COUNT = 3
 DAILY_SHOP_LEFT_COUNT_MIN = 1
 DAILY_SHOP_LEFT_COUNT_MAX = 7
+# 價格 = 原價 * 折扣%。規則：折扣至多 8 折（80 <= 折扣% <= 99）
 DAILY_SHOP_DEFAULT_ITEMS = (
-    ("3陽壽", FORTUNE_COIN_PRICE * 3, 35, 42),
-    ("5陽壽", FORTUNE_COIN_PRICE * 5, 35, 18),
-    ("7陽壽", FORTUNE_COIN_PRICE * 7, 40, 12),
-    ("10陽壽", FORTUNE_COIN_PRICE * 10, 50, 5),
-    ("5萬眾神幣", 5000, 5, 10),
-    ("10萬眾神幣", 10000, 10, 5),
-    ("50萬眾神幣", 45000, 100, 5),
-    ("100萬眾神幣", 60000, 100, 1),
-    ("舞者之書", 80000, 50, 1),
-    ("魔法戰士之書", 70000, 50, 1),
+    ("3陽壽", FORTUNE_COIN_PRICE * 3, 95, 42),
+    ("5陽壽", FORTUNE_COIN_PRICE * 5, 90, 18),
+    ("7陽壽", FORTUNE_COIN_PRICE * 7, 85, 12),
+    ("10陽壽", FORTUNE_COIN_PRICE * 10, 80, 5),
+    ("5萬眾神幣", 5000, 95, 10),
+    ("10萬眾神幣", 10000, 95, 5),
+    ("50萬眾神幣", 50000, 90, 5),
+    ("100萬眾神幣", 100000, 80, 1),
+    ("舞者之書", 80000, 80, 1),
+    ("魔法戰士之書", 70000, 80, 1),
 )
 
 # ======== lottery settings =========
+# 普通獎池稀有度權重（總和 1000）。大獎基礎 0.3%，搭配 300 抽保底，實際有效機率約 0.50%
+NORM_POOL_RARITY_WEIGHTS = {"一般": 907, "普通": 90, "大獎": 3}
+NORM_POOL_PITY_COUNT = 300   # 連續未中大獎達此抽數後，下一抽必中大獎
 NORM_LOTTERY_PRICE_PER_DRAW = 1
 NORM_LOTTERY_MIN_DRAWS = 1
 NORM_LOTTERY_MAX_DRAWS = 25

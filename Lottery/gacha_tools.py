@@ -5,6 +5,7 @@ import random
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
+from core import constants
 from utils.general import Toolkit
 
 
@@ -24,7 +25,7 @@ class Lottery(ABC):
 
 class Norm_pool(Lottery):
     def __init__(self):
-        self.percent = {"一般": 905, "普通": 90, "大獎": 5}
+        self.percent = dict(constants.NORM_POOL_RARITY_WEIGHTS)
         self.prize_pools = {
             "普通": {
                 "空氣": 35,
@@ -65,7 +66,7 @@ class Norm_pool(Lottery):
             lottery_data.current_lottery_times += 1
             lottery_data.total_lottery_times += 1
 
-            if lottery_data.current_lottery_times == 101:
+            if lottery_data.current_lottery_times == constants.NORM_POOL_PITY_COUNT + 1:
                 weights = {
                     "一般": 0,
                     "普通": 0,
