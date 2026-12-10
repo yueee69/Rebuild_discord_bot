@@ -17,6 +17,9 @@ CHARACTER_EXP_QUEST_CSV_URL = (
 
 # ======== coin activity settings =========
 USER_LEVEL_COIN_UNIT = 1500
+# 經濟凍結開關：False 時所有「賺幣」途徑（聊天/語音/直播/抽獎/任何加幣）都不入帳，
+# 只有花費與玩家間轉帳照常。重新開放時改回 True。
+ECONOMY_EARNING_ENABLED = False
 FORTUNE_COIN_PRICE = 3500
 DISPLAY_TEN_THOUSAND_UNIT = 10000
 
@@ -140,18 +143,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 LAVALINK_NODES_FILE = BASE_DIR / "Json" / "lavalink_nodes.json"
 
 
-def _load_lavalink_nodes() -> list[dict]:
-    with LAVALINK_NODES_FILE.open("r", encoding="utf-8") as file:
-        nodes = json.load(file)
-
-    if not isinstance(nodes, list) or not nodes:
-        raise RuntimeError(f"{LAVALINK_NODES_FILE} must contain at least one Lavalink node.")
-
-    return nodes
-
-
-LAVALINK_NODES = _load_lavalink_nodes()
-LAVALINK_LABELS = tuple(node["name"] for node in LAVALINK_NODES)
+LAVALINK_NODES_CACHE_FILE = BASE_DIR / "Json" / "lavalink_nodes_cache.json"  # 公開清單 API 的快取
 
 DO_NOT_ROLE = [
     "頭等鮭魚腹",

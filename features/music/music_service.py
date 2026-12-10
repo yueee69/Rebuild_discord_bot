@@ -11,6 +11,7 @@ import nextcord
 from nextcord import Interaction
 
 from core import constants
+from .node_pool import NodeConfig, NodePool
 
 
 class RepeatMode(Enum):
@@ -39,6 +40,8 @@ class GuildMusicState:
 
 PanelRefreshCallback = Callable[[nextcord.Guild], Awaitable[None]]
 LAVALINK_VOLUME_DIVISOR = 6
+MAX_ACTIVE_NODES = 3            # 同時維持幾個健康節點（多一個就多一份備援）
+NODE_MAINTAIN_INTERVAL = 300    # 背景檢查/補節點的間隔（秒）
 
 
 class LavalinkVoiceClient(nextcord.VoiceProtocol):
@@ -95,86 +98,79 @@ class MusicService:
         self.states: dict[int, GuildMusicState] = {}
         self.panel_refresh_callback: PanelRefreshCallback | None = None
         self._event_hooks_registered = False
-        self._node_connect_task: asyncio.Task | None = None
-        self._node_cursor = 0
+        self.pool = NodePool(constants.LAVALINK_NODES_FILE, constants.LAVALINK_NODES_CACHE_FILE)
+        self._node_configs: dict[str, NodeConfig] = {}
+        self._refresh_lock = asyncio.Lock()
         self._node_disconnect_counts: dict[str, int] = {}
-        self.bot.loop.create_task(self.add_lavalink_node())
+        self._maintain_task = self.bot.loop.create_task(self._maintain_loop())
 
-    async def add_lavalink_node(self):
-        current_task = asyncio.current_task()
-        if self._node_connect_task and self._node_connect_task is not current_task and not self._node_connect_task.done():
-            await self._node_connect_task
-            return
+    def close(self):
+        self._maintain_task.cancel()
 
-        self._node_connect_task = current_task
-        try:
-            await self.bot.wait_until_ready()
+    # ---------- 節點池維護 ----------
+
+    async def _maintain_loop(self):
+        """啟動時立刻建立節點，之後定期補足健康節點、清掉死節點。"""
+        await self.bot.wait_until_ready()
+        while True:
+            try:
+                await self._refresh_nodes()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                print(f"(music) node maintenance failed: {exc}")
+            await asyncio.sleep(NODE_MAINTAIN_INTERVAL)
+
+    def _ready_nodes(self) -> list[lavalink.Node]:
+        return [node for node in self._configured_nodes() if node.available and node.session_id]
+
+    async def _refresh_nodes(self, *, force: bool = False):
+        """探測候選節點，讓 client 上維持 MAX_ACTIVE_NODES 個可用節點。"""
+        async with self._refresh_lock:
             client = self._get_or_create_client()
-            configured_nodes = self._ensure_lavalink_nodes(client)
-            node = self._select_ready_node() or await self._connect_next_configured_node()
-            self._node_cursor = self._node_index(node.name)
-            self.node_ready.set()
-            self.node_error = None
-            print(f"(music) Lavalink node connected: {node.name}")
-        except Exception as exc:
-            self.node_ready.clear()
-            self.node_error = str(exc)
-            print(f"(music) Lavalink node connect failed: {exc}")
-        finally:
-            if self._node_connect_task is current_task:
-                self._node_connect_task = None
-
-    async def _wait_for_node_ready(self, node: lavalink.Node, timeout: float = 20) -> None:
-        deadline = self.bot.loop.time() + timeout
-        while self.bot.loop.time() < deadline:
-            if node.available and node.session_id:
+            ready = self._ready_nodes()
+            if len(ready) >= MAX_ACTIVE_NODES and not force:
                 return
-            await asyncio.sleep(0.25)
 
-        raise RuntimeError(f"Lavalink node {node.name} did not become ready within {timeout:g}s.")
+            have = {node.name for node in ready}
+            fresh = await self.pool.healthy(MAX_ACTIVE_NODES - len(have), exclude=have)
 
-    async def _wait_for_any_node_ready(self, nodes: list[lavalink.Node], timeout: float = 25) -> lavalink.Node:
+            # 移除已死、沒人在用的節點，避免 client 不斷嘗試重連死節點
+            for node in list(client.node_manager.nodes):
+                if node.name in self._node_configs and not node.available and not getattr(node, "players", None):
+                    await self._drop_lavalink_node(node)
+                    self._node_configs.pop(node.name, None)
+
+            for config in fresh:
+                if config.name in {n.name for n in client.node_manager.nodes}:
+                    continue
+                self._node_configs[config.name] = config
+                client.add_node(
+                    host=config.host, port=config.port, password=config.password,
+                    region=config.region, name=config.name, ssl=config.secure, connect=True,
+                )
+
+            if not self._ready_nodes() and fresh:
+                with contextlib.suppress(RuntimeError):
+                    await self._wait_for_any_node_ready(timeout=10)
+
+            if self._ready_nodes():
+                self.node_ready.set()
+                self.node_error = None
+                print(f"(music) Lavalink nodes ready: {[n.name for n in self._ready_nodes()]}")
+            else:
+                self.node_ready.clear()
+                self.node_error = "目前沒有可用的音樂節點"
+                print("(music) no healthy Lavalink node found")
+
+    async def _wait_for_any_node_ready(self, timeout: float = 10) -> lavalink.Node:
         deadline = self.bot.loop.time() + timeout
         while self.bot.loop.time() < deadline:
             node = self._select_ready_node()
             if node:
                 return node
             await asyncio.sleep(0.25)
-
-        names = ", ".join(node.name for node in nodes)
-        raise RuntimeError(f"No Lavalink node became ready within {timeout:g}s: {names}.")
-
-    async def _connect_next_configured_node(
-        self,
-        *,
-        exclude_names: set[str] | None = None,
-        timeout_per_node: float = 8,
-    ) -> lavalink.Node:
-        exclude_names = set(exclude_names or set())
-        if self.client:
-            self._ensure_lavalink_nodes(self.client)
-
-        nodes = self._configured_nodes()
-        if not nodes:
-            raise RuntimeError("No Lavalink nodes are configured.")
-
-        failures = []
-        for offset in range(len(nodes)):
-            index = (self._node_cursor + offset) % len(nodes)
-            node = nodes[index]
-            if node.name in exclude_names:
-                continue
-
-            try:
-                await node.connect()
-                await self._wait_for_node_ready(node, timeout=timeout_per_node)
-                return node
-            except Exception as exc:
-                failures.append(f"{node.name}: {exc}")
-                await self._drop_lavalink_node(node)
-
-        details = "; ".join(failures) if failures else "all candidates excluded"
-        raise RuntimeError(f"No Lavalink node connected: {details}.")
+        raise RuntimeError(f"No Lavalink node became ready within {timeout:g}s.")
 
     async def _drop_lavalink_node(self, node: lavalink.Node):
         with contextlib.suppress(Exception):
@@ -183,36 +179,10 @@ class MusicService:
             with contextlib.suppress(Exception):
                 self.client.node_manager.remove(node)
 
-    def _ensure_lavalink_nodes(self, client: lavalink.Client) -> list[lavalink.Node]:
-        existing = {node.name: node for node in client.node_manager.nodes}
-        nodes = []
-        for config in constants.LAVALINK_NODES:
-            node = existing.get(config["name"])
-            if not node:
-                node = client.add_node(
-                    host=config["host"],
-                    port=int(config["port"]),
-                    password=config["password"],
-                    region=config.get("region", "asia"),
-                    name=config["name"],
-                    ssl=bool(config.get("secure", False)),
-                    connect=False,
-                )
-            nodes.append(node)
-        return nodes
-
     def _configured_nodes(self) -> list[lavalink.Node]:
         if not self.client:
             return []
-        by_name = {node.name: node for node in self.client.node_manager.nodes}
-        return [by_name[name] for name in constants.LAVALINK_LABELS if name in by_name]
-
-    @staticmethod
-    def _node_index(name: str) -> int:
-        try:
-            return constants.LAVALINK_LABELS.index(name)
-        except ValueError:
-            return 0
+        return [node for node in self.client.node_manager.nodes if node.name in self._node_configs]
 
     def _get_lavalink_node(self) -> lavalink.Node | None:
         return self._select_ready_node() or next(iter(self._configured_nodes()), None)
@@ -235,19 +205,15 @@ class MusicService:
                 "penalty": 0,
             }
 
-        config = next((item for item in constants.LAVALINK_NODES if item["name"] == node.name), {})
-        secure = bool(config.get("secure", False))
-        scheme = "https" if secure else "http"
-        host = config.get("host", "unknown")
-        port = config.get("port", "unknown")
+        config = self._node_configs.get(node.name)
         stats = node.stats
 
         return {
             "name": node.name,
-            "url": f"{scheme}://{host}:{port}",
-            "host": host,
-            "port": port,
-            "secure": secure,
+            "url": config.base_url if config else "unknown",
+            "host": config.host if config else "unknown",
+            "port": config.port if config else "unknown",
+            "secure": config.secure if config else False,
             "region": node.region,
             "available": bool(node.available),
             "session_id": node.session_id,
@@ -258,17 +224,12 @@ class MusicService:
         }
 
     def _select_ready_node(self, *, exclude_names: set[str] | None = None) -> lavalink.Node | None:
+        """在可用節點中挑負載（penalty）最低者。"""
         exclude_names = exclude_names or set()
-        nodes = self._configured_nodes()
-        if not nodes:
+        candidates = [node for node in self._ready_nodes() if node.name not in exclude_names]
+        if not candidates:
             return None
-
-        for offset in range(len(nodes)):
-            index = (self._node_cursor + offset) % len(nodes)
-            node = nodes[index]
-            if node.name not in exclude_names and node.available and node.session_id:
-                return node
-        return None
+        return min(candidates, key=lambda node: getattr(getattr(node.stats, "penalty", None), "total", 0))
 
     def _select_next_ready_node(
         self,
@@ -276,30 +237,21 @@ class MusicService:
         *,
         exclude_names: set[str] | None = None,
     ) -> lavalink.Node | None:
+        """優先換到「不是目前這個」的可用節點，沒有就退而求其次。"""
         exclude_names = set(exclude_names or set())
-        nodes = self._configured_nodes()
-        if not nodes:
-            return None
-
-        start_index = self._node_index(current.name) + 1 if current else self._node_cursor
-        for offset in range(len(nodes)):
-            index = (start_index + offset) % len(nodes)
-            node = nodes[index]
-            if node.name not in exclude_names and node.available and node.session_id:
+        if current:
+            node = self._select_ready_node(exclude_names=exclude_names | {current.name})
+            if node:
                 return node
-        return None
+        return self._select_ready_node(exclude_names=exclude_names)
 
     def _is_node_ready(self) -> bool:
         return self._select_ready_node() is not None
 
     def _mark_node_unavailable(self, error: Exception | str):
-        self.node_ready.clear()
+        if not self._is_node_ready():
+            self.node_ready.clear()
         self.node_error = str(error)
-
-    def _schedule_node_connect(self):
-        if self._node_connect_task and not self._node_connect_task.done():
-            return
-        self._node_connect_task = self.bot.loop.create_task(self.add_lavalink_node())
 
     def _get_or_create_client(self) -> lavalink.Client:
         if self.client:
@@ -388,20 +340,19 @@ class MusicService:
         if self.node_ready.is_set() and self._is_node_ready():
             return True
 
-        self.node_ready.clear()
-        self._schedule_node_connect()
-
         try:
-            await asyncio.wait_for(self.node_ready.wait(), timeout=25)
-            if not self._is_node_ready():
-                raise asyncio.TimeoutError
+            await asyncio.wait_for(self._refresh_nodes(force=True), timeout=30)
+        except (asyncio.TimeoutError, RuntimeError) as exc:
+            self.node_error = str(exc) or "節點檢查逾時"
+
+        if self._is_node_ready():
             return True
-        except asyncio.TimeoutError:
-            message = "Lavalink 節點尚未連線，請稍後再試。"
-            if self.node_error:
-                message += f"\n錯誤：`{self.node_error}`"
-            await interaction.followup.send(message, ephemeral=True)
-            return False
+
+        print(f"(music) no node for request: {self.node_error}")
+        await interaction.followup.send(
+            "目前找不到可用的音樂節點（公開節點偶爾會集體下線），請過幾分鐘再試。", ephemeral=True
+        )
+        return False
 
     async def ensure_same_voice(self, interaction: Interaction) -> bool:
         player = self.get_player(interaction)
@@ -484,7 +435,7 @@ class MusicService:
         last_error: Exception | None = None
         tried_nodes: set[str] = set()
 
-        for _ in range(max(1, len(constants.LAVALINK_NODES))):
+        for _ in range(max(1, MAX_ACTIVE_NODES)):
             node = player.node or self._select_ready_node(exclude_names=tried_nodes)
             if not node:
                 break
@@ -516,24 +467,16 @@ class MusicService:
 
     async def _recover_node(self, player: lavalink.DefaultPlayer, *, exclude_names: set[str] | None = None):
         node = self._select_next_ready_node(player.node, exclude_names=exclude_names)
-        if node:
-            self._node_cursor = self._node_index(node.name)
-            if player.node != node:
-                await player.change_node(node)
-            self.node_ready.set()
-            self.node_error = None
-            return
-
-        node = self._select_next_ready_node(player.node, exclude_names=exclude_names) or self._select_ready_node(
-            exclude_names=exclude_names
-        )
         if not node:
-            node = await self._connect_next_configured_node(exclude_names=exclude_names)
-        if not node or not node.available:
-            raise RuntimeError("Lavalink node did not reconnect.")
-        self._node_cursor = self._node_index(node.name)
+            await self._refresh_nodes(force=True)
+            node = self._select_next_ready_node(player.node, exclude_names=exclude_names)
+        if not node:
+            raise RuntimeError("沒有可用的 Lavalink 節點。")
+
         if player.node != node:
             await player.change_node(node)
+        self.node_ready.set()
+        self.node_error = None
 
     async def play_next(self, guild: nextcord.Guild, player: lavalink.DefaultPlayer):
         state = self.get_state(guild.id)
@@ -633,7 +576,7 @@ class MusicService:
         if player.node:
             state.current.failed_nodes.add(player.node.name)
 
-        if len(state.current.failed_nodes) >= len(constants.LAVALINK_NODES):
+        if len(state.current.failed_nodes) >= max(len(self._configured_nodes()), 1):
             print("(music) all Lavalink nodes failed for current track; advancing queue.")
             return False
 
@@ -648,7 +591,7 @@ class MusicService:
             return False
 
     async def _handle_node_disconnected(self, event: lavalink.NodeDisconnectedEvent):
-        if event.node.name not in constants.LAVALINK_LABELS:
+        if event.node.name not in self._node_configs:
             return
         if not self._select_ready_node(exclude_names={event.node.name}):
             self.node_ready.clear()
@@ -661,9 +604,8 @@ class MusicService:
             print(f"(music) Lavalink node unstable: {self.node_error} ({count} disconnects)")
 
     async def _handle_node_ready(self, event: lavalink.NodeReadyEvent):
-        if event.node.name not in constants.LAVALINK_LABELS:
+        if event.node.name not in self._node_configs:
             return
-        self._node_cursor = self._node_index(event.node.name)
         self.node_ready.set()
         self.node_error = None
         count = self._node_disconnect_counts.get(event.node.name, 0)

@@ -20,6 +20,9 @@ class Music(Cog_Extension):
         self.service = MusicService(bot)
         self.service.panel_refresh_callback = self.refresh_panel
 
+    def cog_unload(self):
+        self.service.close()
+
     @nextcord.slash_command(name="加入語音", description="讓機器人加入你目前所在的語音房", guild_ids=constants.ENABLE_COMMAND_USE_GUILDS)
     @application_checks.guild_only()
     async def join_voice(self, interaction: Interaction):

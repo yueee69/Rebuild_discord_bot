@@ -62,6 +62,8 @@ class User:
     @coin.setter
     def coin(self, value: int):
         value = int(value)
+        if value > self._coin and not constants.ECONOMY_EARNING_ENABLED:
+            return  # 經濟凍結：幣只出不進（抽獎等直接加幣的路徑也會被擋）
         if value > self._coin:
             gained = value - self._coin
             self._total_gain += gained
@@ -74,15 +76,25 @@ class User:
         amount = int(amount)
         if amount == 0:
             return
+        if not constants.ECONOMY_EARNING_ENABLED:
+            return  # 經濟凍結：含刪訊息/編輯的回扣，避免扣到沒領過的幣
 
         self._coin += amount
         self._total_gain += amount
         self._level = int(self._total_gain / constants.USER_LEVEL_COIN_UNIT)
         self._mark_dirty()
 
+    def receive_transfer(self, amount: int):
+        """轉帳收款：不算「賺取」，凍結期間也照常入帳，且不增加累計獲得/等級。"""
+        amount = int(amount)
+        if amount <= 0:
+            return
+        self._coin += amount
+        self._mark_dirty()
+
     def add_chat_coin(self, amount: int):
         amount = int(amount)
-        if amount == 0:
+        if amount == 0 or not constants.ECONOMY_EARNING_ENABLED:
             return
 
         self._chat_today += amount
@@ -90,7 +102,7 @@ class User:
 
     def add_voice_coin(self, amount: int):
         amount = int(amount)
-        if amount <= 0:
+        if amount <= 0 or not constants.ECONOMY_EARNING_ENABLED:
             return
 
         self._voice_today += amount
@@ -98,7 +110,7 @@ class User:
 
     def add_stream_coin(self, amount: int):
         amount = int(amount)
-        if amount <= 0:
+        if amount <= 0 or not constants.ECONOMY_EARNING_ENABLED:
             return
 
         self._stream_today += amount

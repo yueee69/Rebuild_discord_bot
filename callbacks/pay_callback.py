@@ -130,7 +130,7 @@ class Callback:
                 return
 
             sender.coin -= amount
-            receiver.coin += amount
+            receiver.receive_transfer(amount)
         else:
             await self._fail("這個幣種目前沒有開放轉帳。", selected_user, coin_id)
             return
