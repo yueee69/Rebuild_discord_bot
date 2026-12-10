@@ -129,8 +129,9 @@ class Callback:
                 )
                 return
 
-            sender.coin -= amount
-            receiver.receive_transfer(amount)
+            if not UserManager().transfer(sender.user_id, receiver.user_id, amount):
+                await self._fail("轉帳失敗，請確認餘額後再試一次。", selected_user, coin_id)
+                return
         else:
             await self._fail("這個幣種目前沒有開放轉帳。", selected_user, coin_id)
             return

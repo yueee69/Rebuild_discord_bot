@@ -1,4 +1,5 @@
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone, timedelta
 from typing import Optional, Tuple, Union
@@ -46,6 +47,17 @@ class User:
         )
 
     # ---------- internal ----------
+
+    def _apply_row(self, row: tuple):
+        """就地用 DB 資料覆寫欄位，保留物件身分（持有舊參照的流程才不會失效）。"""
+        self._coin = row[1]
+        self._fortune = row[2]
+        self._total_gain = row[3]
+        self._level = row[4]
+        self._chat_today = row[5]
+        self._voice_today = row[6]
+        self._stream_today = row[7]
+        self.updated_at = row[8]
 
     def _mark_dirty(self):
         self._dirty = True
@@ -164,6 +176,7 @@ class UserManager(SingletonSQLiteManager):
 
         self._states: dict[str, User] = {}
         self._dirty_states: set[str] = set()
+        self._batch_depth = 0
 
         self._init_schema()
 
@@ -234,7 +247,34 @@ class UserManager(SingletonSQLiteManager):
     def on_state_dirty(self, state: User):
         with self._lock:
             self._dirty_states.add(state.user_id)
-            self.flush()
+            if self._batch_depth == 0:
+                self.flush()
+
+    @contextmanager
+    def batch(self):
+        """區塊內的多次修改合併成一次 commit（要嘛全寫入，要嘛一起失敗於同一交易）。"""
+        with self._lock:
+            self._batch_depth += 1
+            try:
+                yield
+            finally:
+                self._batch_depth -= 1
+                if self._batch_depth == 0:
+                    self.flush()
+
+    def transfer(self, sender_id: Union[str, int], receiver_id: Union[str, int], amount: int) -> bool:
+        """原子轉帳：餘額不足回 False；扣款與入帳同一次 commit。"""
+        amount = int(amount)
+        if amount <= 0 or str(sender_id) == str(receiver_id):
+            return False
+        with self.batch():
+            sender = self.get(sender_id, create_if_missing=False)
+            if not sender or sender.coin < amount:
+                return False
+            receiver = self.get(receiver_id)
+            sender.coin -= amount
+            receiver.receive_transfer(amount)
+        return True
 
     def insert(self, state: User):
         with self._lock:
@@ -304,16 +344,23 @@ class UserManager(SingletonSQLiteManager):
         self.flush()
 
     def load_all_users(self):
+        """以 DB 為準就地更新全部用戶；既有物件保留身分，只覆寫欄位。"""
         with self._lock:
-            self._states.clear()
             self.cursor.execute("""
                 SELECT user_id, coin, fortune, total_gain, level,
                        chat_today, voice_today, stream_today, updated_at
                 FROM account_state
             """)
+            seen = set()
             for row in self.cursor.fetchall():
-                state = User.from_row(row, manager=self)
-                self._states[state.user_id] = state
+                seen.add(row[0])
+                state = self._states.get(row[0])
+                if state is None:
+                    self._states[row[0]] = User.from_row(row, manager=self)
+                elif row[0] not in self._dirty_states:
+                    state._apply_row(row)
+            for uid in [u for u in self._states if u not in seen]:
+                del self._states[uid]
             self._remember_database_signature()
 
     def reload_from_database(self):
@@ -352,8 +399,10 @@ class UserManager(SingletonSQLiteManager):
 
             self.load_all_users()
             for state in self._states.values():
-                state.reset_daily_activity()
-
+                state._chat_today = state._voice_today = state._stream_today = 0
+            self.cursor.execute(
+                "UPDATE account_state SET chat_today = 0, voice_today = 0, stream_today = 0"
+            )
             self.cursor.execute(
                 "INSERT OR REPLACE INTO account_meta (key, value) VALUES (?, ?)",
                 ("daily_activity_date", today)
@@ -384,7 +433,6 @@ class UserManager(SingletonSQLiteManager):
 
     @property
     def UserDatas(self):
-        self._reload_if_database_changed()
         self.load_all_users()
         return self._states
 
