@@ -255,27 +255,45 @@ class DangerTests(PanelBase):
         await p.back(interaction())
         self.assertEqual((p.mode, self.service.list_entries(OWNER)), ("list", ["甲"]))
 
-    async def test_disable_needs_confirmation_and_deletes(self):
+    async def test_disable_is_immediate_and_keeps_memories(self):
         self.add(OWNER, "甲")
         p = self.panel()
         i = interaction()
-        await p.toggle(i)
+        await p.toggle(i)                                                   # 只是暫停，不用確認
         embed = await self.last_embed(i)
-        self.assertIn("一併刪除", embed.description)
-        self.assertTrue(self.service.is_enabled(OWNER))                    # 確認前仍開啟
-        await p.confirm(interaction())
         self.assertFalse(self.service.is_enabled(OWNER))
-        self.assertEqual(self.service.list_entries(OWNER), [])
+        self.assertEqual(self.service.list_entries(OWNER), ["甲"])          # 記憶還在
+        self.assertIn("保留", embed.description)
+        self.assertIn("**1.** 甲", embed.description)                        # 關閉時仍可看到並管理
+        self.assertIsNotNone(self.select(p))
+        self.assertTrue(self.button(p, "新增").disabled)                     # 關閉期間不能新增
+        self.assertFalse(self.button(p, "清除全部").disabled)
 
-    async def test_disabled_view_and_reenable_without_confirm(self):
+    async def test_can_delete_entries_while_disabled(self):
+        self.add(OWNER, "甲", "乙")
+        self.service.set_enabled(OWNER, False)
+        p = self.panel()
+        await p._select_entry(interaction(), self.service.entries_with_ids(OWNER)[0][0])
+        await p.delete(interaction())
+        self.assertEqual(self.service.list_entries(OWNER), ["乙"])
+        self.assertFalse(self.service.is_enabled(OWNER))
+
+    async def test_reenable_restores_memories_without_confirm(self):
+        self.add(OWNER, "甲")
         self.service.set_enabled(OWNER, False)
         p = self.panel()
         self.assertIn("關閉", self.embed.description)
-        self.assertTrue(self.button(p, "新增").disabled)
         j = interaction()
-        await p.toggle(j)                                                   # 開啟不需要確認
+        await p.toggle(j)
         self.assertTrue(self.service.is_enabled(OWNER))
         self.assertIn("已開啟", (await self.last_embed(j)).description)
+        self.assertEqual(self.service.notes_for(OWNER), "- 甲")
+
+    async def test_disabled_and_empty(self):
+        self.service.set_enabled(OWNER, False)
+        p = self.panel()
+        self.assertIn("目前沒有任何記憶", self.embed.description)
+        self.assertIsNone(self.select(p))
 
     async def test_close_panel(self):
         p = self.panel()

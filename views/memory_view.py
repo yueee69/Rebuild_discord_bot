@@ -11,7 +11,6 @@ TIMEOUT_SECONDS = 600
 
 _CONFIRM_TEXT = {
     "clear": ("確定要清除全部記憶嗎？", "你所有的記憶與尚未整理的對話都會刪除，無法復原。"),
-    "disable": ("確定要關閉記憶功能嗎？", "關閉後我不會再記錄，也不會使用記憶；**你現有的所有記憶會一併刪除**，無法復原。"),
 }
 
 
@@ -40,7 +39,7 @@ class MemoryPanel(View):
         self.page = 0
         self.mode = "list"            # list / detail / confirm
         self.selected_id: int | None = None
-        self.confirm_action: str | None = None   # clear / disable
+        self.confirm_action: str | None = None   # 目前只有 clear
         self.notice = ""              # 上一個操作的結果，顯示一次後清掉
         self._last_interaction: Interaction | None = None
 
@@ -88,13 +87,15 @@ class MemoryPanel(View):
         start = self.page * PER_PAGE
         shown = entries[start:start + PER_PAGE]
 
-        if not enabled:
-            description = "記憶功能目前**關閉**：我不會記錄，也不會使用記憶。可以按下方按鈕重新開啟。"
-        elif not entries:
-            description = "目前沒有任何記憶。\n聊天累積後我會自動記下，也可以按「新增」自己寫一條。"
+        banner = ("⏸ 記憶功能目前**關閉**：我不會記錄，也不會使用這些記憶。"
+                  "已存好的先保留著，按「開啟記憶」就會繼續用。\n\n") if not enabled else ""
+        if not entries:
+            body = ("目前沒有任何記憶。" if not enabled
+                    else "目前沒有任何記憶。\n聊天累積後我會自動記下，也可以按「新增」自己寫一條。")
         else:
-            description = "\n".join(f"**{start + n}.** {text}" for n, (_, text) in enumerate(shown, 1))
-            description += "\n\n用下方選單選一條，可以查看、編輯或刪除。"
+            body = "\n".join(f"**{start + n}.** {text}" for n, (_, text) in enumerate(shown, 1))
+            body += "\n\n用下方選單選一條，可以查看、編輯或刪除。"
+        description = banner + body
 
         embed = self._embed("🧠 我對你的記憶", description)
         embed.set_footer(text=f"第 {self.page + 1}/{pages} 頁・共 {len(entries)}/{constants.AI_MEMORY_MAX_ENTRIES} 條・"
@@ -197,15 +198,17 @@ class MemoryPanel(View):
         self.mode = "list"
         await self._update(interaction)
 
-    # ---- 危險操作（都要確認）----
+    # ---- 開關（只是暫停，不刪資料，所以不用確認）----
     async def toggle(self, interaction: Interaction):
         if self.memory.is_enabled(self.owner_id):
-            self.mode, self.confirm_action = "confirm", "disable"   # 關閉會刪除現有記憶，所以要確認
+            self.memory.set_enabled(self.owner_id, False)
+            self.notice = "✅ 已關閉：我不會再記錄，也不會使用記憶。你現有的記憶先保留著，隨時可以再開啟。"
         else:
             self.memory.set_enabled(self.owner_id, True)
             self.notice = "✅ 已開啟，之後我會從對話中記下適合的事。"
         await self._update(interaction)
 
+    # ---- 危險操作（需要確認）----
     async def ask_clear(self, interaction: Interaction):
         self.mode, self.confirm_action = "confirm", "clear"
         await self._update(interaction)
@@ -214,9 +217,6 @@ class MemoryPanel(View):
         if self.confirm_action == "clear":
             self.memory.clear(self.owner_id)
             self.notice = "✅ 已清除全部記憶。"
-        elif self.confirm_action == "disable":
-            self.memory.set_enabled(self.owner_id, False)
-            self.notice = "✅ 已關閉記憶功能，並刪除了現有記憶。"
         self.mode, self.confirm_action, self.page = "list", None, 0
         await self._update(interaction)
 

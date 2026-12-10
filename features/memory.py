@@ -176,17 +176,22 @@ class MemoryService:
         self.manager.update_entry(user_id, entry_id, text)
         return True
 
-    def clear(self, user_id: int | str) -> None:
-        user_id = str(user_id)
+    def _discard_pending(self, user_id: str) -> None:
+        """丟掉還沒整理的對話（記憶體內），並讓進行中的整理作廢，避免之後又被寫進去。"""
         self._epoch[user_id] = self._epoch.get(user_id, 0) + 1
-        self.manager.clear_entries(user_id)
         self._pending.pop(user_id, None)
 
+    def clear(self, user_id: int | str) -> None:
+        user_id = str(user_id)
+        self._discard_pending(user_id)
+        self.manager.clear_entries(user_id)
+
     def set_enabled(self, user_id: int | str, enabled: bool) -> None:
+        """開關只是「暫停」：關閉後不再記錄、也不使用記憶，但已存好的記憶保留，重新開啟就能繼續用。"""
         user_id = str(user_id)
         self.manager.set_enabled(user_id, enabled)
         if not enabled:
-            self.clear(user_id)   # 關閉時一併清掉記憶與尚未整理的對話
+            self._discard_pending(user_id)   # 只丟掉還沒整理的對話，不碰已存的記憶
 
 
 _service: MemoryService | None = None

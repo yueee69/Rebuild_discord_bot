@@ -317,13 +317,35 @@ class UserControlTests(Base):
             self.assertTrue(self.service.add_entry(1, "a"))
             self.assertFalse(self.service.add_entry(1, "b"))
 
-    def test_disable_deletes_everything_enable_does_not_restore(self):
+    def test_disable_is_a_pause_not_a_delete(self):
         self.service.add_entry(1, "a")
         self.service.set_enabled(1, False)
-        self.assertEqual(self.service.list_entries(1), [])
+        self.assertEqual(self.service.list_entries(1), ["a"])      # 已存的記憶保留
+        self.assertEqual(self.service.notes_for(1), "")            # 但關閉期間不使用
         self.service.set_enabled(1, True)
-        self.assertEqual(self.service.list_entries(1), [])
-        self.assertTrue(self.mem.is_enabled("1"))
+        self.assertEqual(self.service.notes_for(1), "- a")         # 重新開啟就回來了
+
+    def test_disable_discards_only_unconsolidated_conversation(self):
+        self.service.add_entry(1, "a")
+        self.service.record_turn(1, "還沒整理的話", "回")
+        self.assertEqual(self.service.pending_count(1), 1)
+        self.service.set_enabled(1, False)
+        self.assertEqual(self.service.pending_count(1), 0)          # 暫存的對話丟掉
+        self.assertEqual(self.service.list_entries(1), ["a"])       # 已存的記憶不動
+        self.service.record_turn(1, "關閉期間說的", "回")
+        self.assertEqual(self.service.pending_count(1), 0)          # 關閉期間完全不記
+
+    def test_disable_during_consolidation_keeps_existing_and_writes_nothing_new(self):
+        self.service.add_entry(1, "舊的")
+        self.provider.on_call = lambda: self.service.set_enabled("1", False)
+        self.provider.text = '{"add": ["新的"], "remove": [1]}'
+
+        async def go():
+            with patch.object(constants, "AI_MEMORY_CONSOLIDATE_EVERY", 1):
+                self.service.record_turn(1, "說", "回")
+            await asyncio.gather(*self.service._tasks)
+        asyncio.run(go())
+        self.assertEqual(self.service.list_entries(1), ["舊的"])    # 作廢：沒新增也沒刪除
 
 
 if __name__ == "__main__":
