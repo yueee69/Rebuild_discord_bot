@@ -40,6 +40,9 @@ def estimate_cost_usd(model: str, input_tokens: int, output_tokens: int,
     """依 constants 的價目表估算花費；不認識的模型用最貴的價格，寧可高估。"""
     prices = constants.AI_MODEL_PRICES_USD_PER_MTOK
     in_price, out_price = prices.get(model) or max(prices.values())
+    tier = constants.AI_MODEL_LONG_PROMPT_PRICES.get(model)
+    if tier and input_tokens + cache_read_tokens + cache_write_tokens > tier[0]:
+        in_price, out_price = tier[1]   # prompt 太長，整次請求改用較貴的價格
     total = (
         input_tokens * in_price
         + output_tokens * out_price

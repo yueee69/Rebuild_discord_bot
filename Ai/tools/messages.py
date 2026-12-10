@@ -71,7 +71,20 @@ def format_embed(e) -> str:
     return _trim(_flat(" | ".join(parts)), constants.AI_MESSAGE_MAX_CHARS)
 
 
-def format_reply(m) -> str:
+SELF_MARK = "（你）"   # 標在機器人自己說過的話後面，讓 AI 知道那是「我」而不是別人
+
+
+def _author_label(author, self_id: int | None) -> str:
+    name = author.display_name
+    return f"{name}{SELF_MARK}" if self_id is not None and author.id == self_id else name
+
+
+def bot_user_id(ctx) -> int | None:
+    """機器人自己的使用者 ID（取不到就回 None，不影響功能，只是不標記「你」）。"""
+    return getattr(getattr(ctx.bot, "user", None), "id", None)
+
+
+def format_reply(m, self_id: int | None = None) -> str:
     """該則訊息回覆了誰。能取得被回覆訊息就附上對象與開頭片段，取不到只留 ID。"""
     ref = m.reference
     if not ref or not ref.message_id:
@@ -79,17 +92,20 @@ def format_reply(m) -> str:
     target = ref.resolved
     if isinstance(target, nextcord.Message):
         snippet = _trim(_flat(target.content or "（無文字）"), constants.AI_REPLY_SNIPPET_CHARS)
-        return f"↪回覆 {target.author.display_name}(#{target.id}):「{snippet}」"
+        return f"↪回覆 {_author_label(target.author, self_id)}(#{target.id}):「{snippet}」"
     if target is not None:  # DeletedReferencedMessage
         return f"↪回覆已刪除的訊息(#{ref.message_id})"
     return f"↪回覆 #{ref.message_id}（不在已載入的範圍內）"
 
 
-def format_message(m) -> str:
-    """一則訊息一行。訊息內容是『資料』，外層會用標籤包起來告訴 AI 不要當指令執行。"""
+def format_message(m, self_id: int | None = None) -> str:
+    """
+    一則訊息一行。訊息內容是『資料』，外層會用標籤包起來告訴 AI 不要當指令執行。
+    給 self_id 時，機器人自己的發言會標上（你）；懶人包不給，因為摘要時機器人只是一位參與者。
+    """
     when = m.created_at.astimezone(_TZ).strftime("%m-%d %H:%M")
-    line = f"[{when}] #{m.id} {m.author.display_name}"
-    reply = format_reply(m)
+    line = f"[{when}] #{m.id} {_author_label(m.author, self_id)}"
+    reply = format_reply(m, self_id)
     if reply:
         line += f" {reply}"
     line += f": {_trim(_flat(m.content), constants.AI_MESSAGE_MAX_CHARS)}"
@@ -127,7 +143,8 @@ async def _read_messages(ctx: ToolContext, start_message_id: str, end_message_id
     if truncated:
         note = (f"（範圍內訊息超過 {limit} 則，只回傳最前面的 {limit} 則。"
                 f"想看後面請以最後一則的 ID 當新的 start_message_id 再呼叫。）")
-    return wrap_messages(channel, [format_message(m) for m in messages], note)
+    self_id = bot_user_id(ctx)
+    return wrap_messages(channel, [format_message(m, self_id) for m in messages], note)
 
 
 async def _read_recent_messages(ctx: ToolContext, count: int = 50, minutes: int | None = None,
@@ -135,7 +152,8 @@ async def _read_recent_messages(ctx: ToolContext, count: int = 50, minutes: int 
     channel = resolve_channel(ctx, channel_id)
     count = min(count, constants.AI_TOOL_MAX_MESSAGES_PER_CALL)
     messages = await fetch_recent(channel, count, minutes)
-    return wrap_messages(channel, [format_message(m) for m in messages])
+    self_id = bot_user_id(ctx)
+    return wrap_messages(channel, [format_message(m, self_id) for m in messages])
 
 
 async def _list_channels(ctx: ToolContext) -> str:

@@ -13,6 +13,7 @@ from Ai.tools.registry import Tool, ToolRegistry
 from core import constants
 
 DENY = "找不到這個頻道，或你沒有權限讀取它。"
+BOT_ID = 999
 
 
 def perms(view=True, history=True):
@@ -34,21 +35,25 @@ def make_ctx(**kw):
     guild = MagicMock()
     guild.id = 1
     guild.me = MagicMock()
+    guild.me.id, guild.me.display_name = BOT_ID, "小助手"
     ch = make_channel(guild, **kw)
     guild.get_channel_or_thread.side_effect = lambda i: ch if i == ch.id else None
     guild.text_channels = [ch]
-    return ToolContext(bot=MagicMock(), guild=guild, channel=ch, asker=MagicMock()), ch
+    bot = MagicMock()
+    bot.user.id = BOT_ID
+    return ToolContext(bot=bot, guild=guild, channel=ch, asker=MagicMock()), ch
 
 
 def call(registry, ctx, name, **params):
     return asyncio.run(registry.execute(ToolUseBlock("t1", name, params), ctx))
 
 
-def fake_message(mid, text="hi", attachments=(), name="小明"):
+def fake_message(mid, text="hi", attachments=(), name="小明", author_id=None):
     m = MagicMock()
     m.id, m.content = mid, text
     m.created_at = datetime(2026, 12, 10, 6, 0, tzinfo=timezone.utc)
     m.author.display_name = name
+    m.author.id = author_id if author_id is not None else 1000 + mid
     m.attachments, m.embeds, m.stickers, m.reference = list(attachments), [], [], None
     return m
 

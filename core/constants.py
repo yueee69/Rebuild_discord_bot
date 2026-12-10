@@ -58,7 +58,7 @@ XTAL_LOTTERY_MAX_DRAWS = 25
 
 # ======== ai settings =========
 # 模型名稱（之後換模型只改這裡）
-AI_MODEL_FAST = "claude-haiku-4-5"      # 分段摘要、@bot 日常對話
+AI_MODEL_FAST = "claude-haiku-5-5"      # 分段摘要、@bot 日常對話（2026-12-10 由 haiku-4-5 換成 5.5，價格約為十分之一）
 AI_MODEL_SMART = "claude-sonnet-5-5"    # 最終合併、複雜推理（舊的 claude-sonnet-4-5 已於 2026-11-30 下線）
 AI_MODEL_GPT = "gpt-4o-mini"            # OpenAI（目前沒有功能使用，保留備用）
 
@@ -66,17 +66,19 @@ AI_MODEL_GPT = "gpt-4o-mini"            # OpenAI（目前沒有功能使用，�
 # 格式：(輸入, 輸出)。快取讀取 = 輸入 * 倍率，快取寫入 = 輸入 * AI_CACHE_WRITE_MULTIPLIER
 # 換模型時要同步更新；不認識的模型會用表中最貴的價格估算（寧可高估）
 AI_MODEL_PRICES_USD_PER_MTOK = {
-    AI_MODEL_FAST: (1.0, 5.0),
+    AI_MODEL_FAST: (0.10, 0.50),     # Haiku 5.5（單次 prompt 在 10 萬 token 以內）
     AI_MODEL_SMART: (2.0, 10.0),
     AI_MODEL_GPT: (0.15, 0.6),
 }
+# 依「單次 prompt 長度」分級計價的模型：Haiku 5.5 的 prompt（含快取讀寫）超過門檻後，整次請求改用較貴的價格
+AI_MODEL_LONG_PROMPT_PRICES = {AI_MODEL_FAST: (100_000, (0.50, 2.50))}   # 模型: (門檻 token, (輸入, 輸出))
 AI_CACHE_READ_MULTIPLIER = 0.1                         # 預設的快取命中倍率
 AI_CACHE_READ_MULTIPLIER_BY_MODEL = {AI_MODEL_SMART: 0.05}   # Sonnet 5.5 的快取命中只要 0.05 倍
 AI_CACHE_WRITE_MULTIPLIER = 1.25
 
 # 用量限制：功能完成前先放超大數字（等同無限制），測試完再調整
 AI_UNLIMITED = 1_000_000_000
-AI_SUMMARY_DAILY_LIMIT_PER_USER = AI_UNLIMITED   # 懶人包：每人每日次數（規劃預設 3）
+AI_SUMMARY_DAILY_LIMIT_PER_USER = 2   # 懶人包：每人每日次數（規劃預設 3）
 AI_CHAT_DAILY_LIMIT_PER_USER = AI_UNLIMITED      # 日常對話：每人每日則數（規劃預設 30）
 AI_MONTHLY_BUDGET_USD = AI_UNLIMITED             # 全域月度花費上限（規劃預設 150）
 AI_SUMMARY_MAX_MESSAGES = AI_UNLIMITED           # 單次懶人包訊息上限（規劃預設 5000）

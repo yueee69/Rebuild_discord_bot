@@ -102,7 +102,7 @@ class MentionChat:
                 return
 
             recent = await fetch_recent(channel, constants.AI_CHAT_CONTEXT_MESSAGES, None)   # 含這則
-            context = wrap_messages(channel, [format_message(m) for m in recent])
+            context = wrap_messages(channel, [format_message(m, self.bot.user.id) for m in recent])
             prompt = f"{context}\n\n最新一則是 {message.author.display_name} 說的。要插話嗎？"
             result = await assistant.reply(
                 ctx, [Message("user", [TextBlock(prompt)])], extra_system=_RANDOM_SYSTEM,
@@ -216,7 +216,7 @@ class MentionChat:
         if not recent:
             return ""
         return "（以下是這則訊息之前的頻道內容，供你理解對話背景）\n" + wrap_messages(
-            message.channel, [format_message(m) for m in recent])
+            message.channel, [format_message(m, self.bot.user.id) for m in recent])
 
     @staticmethod
     async def _reply(message, text: str) -> None:

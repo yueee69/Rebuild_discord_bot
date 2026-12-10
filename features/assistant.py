@@ -11,6 +11,8 @@ from features.summarizer import Summarizer
 from features.summary_tool import make_summary_tool
 
 _SYSTEM = """你是 Discord 伺服器裡的 AI 助理，使用繁體中文。{persona}
+你就是這個伺服器的 AI 機器人，Discord 上的名字是「{self_name}」。聊天紀錄裡標示（你）的訊息才是你自己說過的話（別人可能取一樣的暱稱，不要只憑名字判斷）；別人 @你、或叫「{self_name}」，都是在叫你。
+說到自己時一律用第一人稱「我」，不要用第三人稱，也不要直呼自己的名字。被問到你是誰時，簡單說你是這個伺服器的 AI 機器人，背後用的是 Anthropic 的 Claude 模型；不確定的細節不要亂說。
 目前時間：{now}（UTC+8）。目前頻道：#{channel}（ID {channel_id}）。對你說話的人：{asker}。
 
 你可以使用工具查看聊天紀錄、圖片與成員資訊，用來理解你不懂的話題。使用原則：
@@ -30,9 +32,16 @@ class Assistant:
         self.agent = Agent(client, self.registry)
 
     @staticmethod
+    def self_name(ctx: ToolContext) -> str:
+        """機器人在這個伺服器的顯示名稱（有暱稱就用暱稱），取不到就用帳號名稱。"""
+        me = getattr(ctx.guild, "me", None)
+        name = getattr(me, "display_name", None) or getattr(getattr(ctx.bot, "user", None), "name", None)
+        return str(name or "機器人")
+
+    @staticmethod
     def build_system(ctx: ToolContext) -> str:
         now = datetime.now(timezone(timedelta(hours=constants.TIME_ZONE))).strftime("%Y-%m-%d %H:%M")
-        system = _SYSTEM.format(persona=constants.AI_PERSONA, now=now, channel=ctx.channel.name, channel_id=ctx.channel.id,
+        system = _SYSTEM.format(persona=constants.AI_PERSONA, self_name=Assistant.self_name(ctx), now=now, channel=ctx.channel.name, channel_id=ctx.channel.id,
                                 asker=ctx.asker.display_name)
         if not ctx.allow_cross_channel:
             system += ("\n- 這個對話是公開的，你只能讀取目前這個頻道，無法查看其他頻道。"

@@ -247,5 +247,18 @@ class ProviderParamTests(unittest.TestCase):
         # Sonnet 5.5：輸入 $2、輸出 $10、快取命中 0.05 倍
         self.assertAlmostEqual(estimate_cost_usd(constants.AI_MODEL_SMART, 1_000_000, 1_000_000), 12.0)
         self.assertAlmostEqual(estimate_cost_usd(constants.AI_MODEL_SMART, 0, 0, cache_read_tokens=1_000_000), 0.1)
-        # Haiku 4.5：快取命中 0.1 倍
-        self.assertAlmostEqual(estimate_cost_usd(constants.AI_MODEL_FAST, 0, 0, cache_read_tokens=1_000_000), 0.1)
+
+    def test_haiku_5_5_tiered_pricing(self):
+        from Ai.usage import estimate_cost_usd
+        fast = constants.AI_MODEL_FAST
+        self.assertEqual(fast, "claude-haiku-5-5")
+        # prompt 在 10 萬 token 以內：輸入 $0.10、輸出 $0.50
+        self.assertAlmostEqual(estimate_cost_usd(fast, 100_000, 100_000), 0.01 + 0.05)
+        # 超過 10 萬（剛好 10 萬不算超過）：整次請求改用 $0.50 / $2.50
+        self.assertAlmostEqual(estimate_cost_usd(fast, 100_001, 100_000), 100_001 * 0.5 / 1e6 + 100_000 * 2.5 / 1e6)
+        # 快取讀寫也算進 prompt 長度；快取命中是輸入價的 0.1 倍
+        self.assertAlmostEqual(estimate_cost_usd(fast, 50_000, 0, cache_read_tokens=60_000),
+                               50_000 * 0.5 / 1e6 + 60_000 * 0.5 * 0.1 / 1e6)
+        self.assertAlmostEqual(estimate_cost_usd(fast, 0, 0, cache_read_tokens=50_000), 50_000 * 0.1 * 0.1 / 1e6)
+        # 不認識的模型用最貴價格估算，寧可高估
+        self.assertAlmostEqual(estimate_cost_usd("unknown-model", 1_000_000, 0), 2.0)
