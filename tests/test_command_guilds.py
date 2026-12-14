@@ -18,6 +18,11 @@ class CommandGuildTests(unittest.TestCase):
             self.assertIn("guild_ids=constants.GAME_COMMAND_GUILDS", text, name)
             self.assertNotIn("guild_ids=constants.ENABLE_COMMAND_USE_GUILDS", text, name)
 
+    def test_music_and_summary_not_restricted_to_guild_list(self):
+        for name in ("music", "music_help", "summary"):
+            text = (IMPL / f"{name}.py").read_text(encoding="utf8")
+            self.assertNotIn("guild_ids=", text, name)
+
     def test_role_display_uses_general_list(self):
         text = (IMPL / "role_display.py").read_text(encoding="utf8")
         self.assertIn("guild_ids=constants.ENABLE_COMMAND_USE_GUILDS", text)

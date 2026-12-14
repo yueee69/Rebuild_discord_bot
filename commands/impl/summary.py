@@ -12,7 +12,7 @@ class Summary(Cog_Extension):
     def __init__(self, bot):
         super().__init__(bot)
 
-    @nextcord.slash_command(name="懶人包", description="整理一段聊天紀錄的重點（只有你看得到）", guild_ids=constants.ENABLE_COMMAND_USE_GUILDS)
+    @nextcord.slash_command(name="懶人包", description="整理一段聊天紀錄的重點（只有你看得到）")
     @nextcord.ext.application_checks.guild_only()
     async def summary(
         self,
