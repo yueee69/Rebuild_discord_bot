@@ -6,6 +6,7 @@ from core import constants
 from features.music.music_service import MusicService, QueuedTrack, RepeatMode
 from commands.base_command import Cog_Extension
 from views.music_views import (
+    MusicControlView,
     MusicPanelPage,
     MusicQueuePage,
     component_kwargs,
@@ -22,6 +23,13 @@ class Music(Cog_Extension):
 
     def cog_unload(self):
         self.service.close()
+
+    @commands.Cog.listener()
+    async def on_ready(self):
+        # 重啟後讓舊的控制面板按鈕繼續有回應（會依現況回覆，例如「機器人目前不在語音頻道」）
+        if not getattr(self, "_panel_view_registered", False):
+            self.bot.add_view(MusicControlView(self, None))
+            self._panel_view_registered = True
 
     @nextcord.slash_command(name="加入語音", description="讓機器人加入你目前所在的語音頻道", guild_ids=constants.ENABLE_COMMAND_USE_GUILDS)
     @application_checks.guild_only()

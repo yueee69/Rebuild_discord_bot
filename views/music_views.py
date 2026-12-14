@@ -215,7 +215,9 @@ def truncate_track_label(music, track, limit: int) -> str:
 
 
 class MusicControlView(nextcord.ui.View):
-    def __init__(self, music, guild_id: int, has_current: bool = True):
+    """guild_id 為 None 時是「重啟後接管舊面板」用的通用版本，改以點擊當下的伺服器為準。"""
+
+    def __init__(self, music, guild_id: int | None, has_current: bool = True):
         super().__init__(timeout=None)
         self.music = music
         self.guild_id = guild_id
@@ -223,10 +225,12 @@ class MusicControlView(nextcord.ui.View):
         self._sync_buttons()
 
     async def interaction_check(self, interaction: Interaction) -> bool:
-        if getattr(interaction, "data", {}).get("custom_id") == "music_node_info":
-            return bool(interaction.guild and interaction.guild.id == self.guild_id)
+        guild_id = self.guild_id if self.guild_id is not None else getattr(interaction.guild, "id", None)
 
-        if interaction.guild and interaction.guild.id == self.guild_id:
+        if getattr(interaction, "data", {}).get("custom_id") == "music_node_info":
+            return bool(interaction.guild and interaction.guild.id == guild_id)
+
+        if interaction.guild and interaction.guild.id == guild_id:
             return await self.music.service.ensure_same_voice(interaction)
 
         if not interaction.response.is_done():
@@ -257,7 +261,8 @@ class MusicControlView(nextcord.ui.View):
 
     @nextcord.ui.button(label="📢 調整音量", style=nextcord.ButtonStyle.primary, custom_id="music_volume", row=1)
     async def volume(self, button: nextcord.ui.Button, interaction: Interaction):
-        state = self.music.service.get_state(self.guild_id)
+        guild_id = self.guild_id if self.guild_id is not None else interaction.guild.id
+        state = self.music.service.get_state(guild_id)
         await interaction.response.send_modal(VolumeModal(self.music, state.volume))
 
     @nextcord.ui.button(label="🌐 節點資訊", style=nextcord.ButtonStyle.primary, custom_id="music_node_info", row=1)
@@ -384,17 +389,16 @@ class QueuePageView(nextcord.ui.View):
 
     @nextcord.ui.button(label="🗑️ 清空佇列", style=nextcord.ButtonStyle.danger, custom_id="music_queue_clear", row=1)
     async def clear_queue(self, button: nextcord.ui.Button, interaction: Interaction):
-        count = self.music.service.clear_queue(self.guild_id)
-        await self.music.refresh_panel(interaction.guild)
+        total = len(self.music.service.get_state(self.guild_id).queue)
+        if total == 0:
+            await interaction.response.send_message(**component_kwargs(message_components("佇列已經是空的。")))
+            return
+
+        # 清空無法復原，先在同一則訊息上二次確認
         await interaction.response.edit_message(
-            **edit_kwargs(
-                MusicQueuePage(
-                    self.music,
-                    interaction.guild,
-                    0,
-                    content=f"✅ 已清空佇列，共移除 {count} 首歌。",
-                ).get_components()
-            )
+            content=f"⚠️ 確定要清空佇列嗎？將移除 **{total}** 首歌，無法復原。",
+            embed=None,
+            view=ClearQueueConfirmView(self.music, self.guild_id, self.page),
         )
 
     @property
@@ -410,6 +414,37 @@ class QueuePageView(nextcord.ui.View):
     def _sync_buttons(self):
         self.prev_page.disabled = self.page <= 0
         self.next_page.disabled = self.page >= self.max_page
+
+
+class ClearQueueConfirmView(nextcord.ui.View):
+    def __init__(self, music, guild_id: int, page: int):
+        super().__init__(timeout=60)
+        self.music = music
+        self.guild_id = guild_id
+        self.page = page
+
+    async def interaction_check(self, interaction: Interaction) -> bool:
+        if interaction.guild and interaction.guild.id == self.guild_id:
+            return await self.music.service.ensure_same_voice(interaction)
+        return False
+
+    @nextcord.ui.button(label="確定清空", style=nextcord.ButtonStyle.danger)
+    async def confirm(self, button: nextcord.ui.Button, interaction: Interaction):
+        count = self.music.service.clear_queue(self.guild_id)
+        await self.music.refresh_panel(interaction.guild)
+        await interaction.response.edit_message(
+            **edit_kwargs(
+                MusicQueuePage(
+                    self.music, interaction.guild, 0, content=f"✅ 已清空佇列，共移除 {count} 首歌。"
+                ).get_components()
+            )
+        )
+
+    @nextcord.ui.button(label="取消", style=nextcord.ButtonStyle.secondary)
+    async def cancel(self, button: nextcord.ui.Button, interaction: Interaction):
+        await interaction.response.edit_message(
+            **edit_kwargs(MusicQueuePage(self.music, interaction.guild, self.page).get_components())
+        )
 
 
 class QueueRemoveSelectView(nextcord.ui.View):

@@ -6,6 +6,7 @@ from utils.general import Toolkit
 from views import create_role_view
 from profile_management import main_driver
 from callbacks.profile_response import send_profile_components
+from views.card_confirm import confirm_card_use
 
 class SelectHandler:
     def __init__(self, service: str):
@@ -36,11 +37,15 @@ class Main_handler:
         if not color:
             color = interaction.data["custom_id"].split("/")[1]
 
-        comp = await main_driver.Driver().get(
-            interaction = interaction,
-            service = interaction.data["custom_id"].split("/")[0],
-            create_role_name = response["name"],
-            create_role_color = color
-        )
+        service = interaction.data["custom_id"].split("/")[0]
 
-        await send_profile_components(interaction, comp, delete_source_message=True)
+        async def run(confirm_interaction: Interaction):
+            comp = await main_driver.Driver().get(
+                interaction = confirm_interaction,
+                service = service,
+                create_role_name = response["name"],
+                create_role_color = color
+            )
+            await send_profile_components(confirm_interaction, comp)
+
+        await confirm_card_use(interaction, service, f"將創建身分組「{response['name']}」（顏色 {color}）", run)

@@ -13,7 +13,7 @@ class EmbedPaginator(View):
     def __init__(self, data_list: list[dict], title: str, description: str, img: str, max_items: int, per_page: int, 
                  interaction: Interaction, prevent_stealing: bool):
         super().__init__(timeout=600)
-        self.message = None
+        self.source_interaction = interaction  # 逾時時用它找回原訊息、收掉按鈕
         self.title = title
         self.per_page = per_page
         self.description = description
@@ -36,11 +36,11 @@ class EmbedPaginator(View):
     async def on_timeout(self):
         for item in self.children:
             item.disabled = True
-        if self.message:
+        if self.source_interaction is not None:
             try:
-                await self.message.edit(view=self)
-            except nextcord.HTTPException:
-                pass
+                await self.source_interaction.edit_original_message(view=self)
+            except (nextcord.HTTPException, nextcord.ClientException):
+                pass  # 互動憑證約 15 分鐘失效，來不及就算了
 
     def get_page_content(self):
         """取得當前頁面的內容"""

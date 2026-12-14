@@ -9,6 +9,7 @@ from dataclasses import dataclass
 import random
 
 from callbacks.profile_response import send_profile_components
+from views.card_confirm import confirm_card_use
 
 @dataclass
 class State_manager:
@@ -44,9 +45,14 @@ class SelectHandler:
             return
 
         data.display_color = _parse_bool(interaction.data["values"][0])
-        data.interaction = interaction
 
-        await Main_handler.main(data)
+        async def run(confirm_interaction: Interaction):
+            data.interaction = confirm_interaction
+            await Main_handler.main(data)
+
+        await confirm_card_use(
+            interaction, data.service, f"將把 {data.role.mention} 指定給 {data.target.mention}", run
+        )
 
     @staticmethod
     def __random_display_color() -> str:
