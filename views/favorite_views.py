@@ -12,9 +12,8 @@ MAX_ADD_FROM_PLAYLIST = 25
 
 def _song_line(index: int, song) -> str:
     duration = MusicService.format_duration(song.duration_ms) if song.duration_ms else "--:--"
-    title = song.title if len(song.title) <= 50 else song.title[:49] + "…"
     author = f" - {song.author}" if song.author else ""
-    return f"{index}. [{title}]({song.uri}){author} `{duration}`"
+    return f"{index}. [{song.title}]({song.uri}){author} `{duration}`"
 
 
 class FavoritePage:
@@ -70,7 +69,7 @@ class FavoriteView(nextcord.ui.View):
         self.songs = songs
 
         if songs:
-            offset = page * FAVORITE_PAGE_SIZE + 1
+            offset = page * FAVORITE_PAGE_SIZE  # 序號 = offset + 本頁第幾首（從 1 開始）
             self.add_item(FavoritePlaySelect(_options(songs, offset)))
             self.add_item(FavoriteDeleteSelect(_options(songs, offset)))
 

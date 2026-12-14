@@ -126,6 +126,17 @@ class FavoriteViewTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(kinds.count("FavoriteDeleteSelect"), 1)
         self.assertTrue(view.prev_page.disabled and view.next_page.disabled)
 
+    async def test_select_numbering_matches_list(self):
+        from managers.favorite_song_manager import FavoriteSong
+        from views.favorite_views import FavoriteView, _song_line
+
+        songs = [FavoriteSong("1", f"u{i}", "長" * 150, "a", "youtube", 1000, i) for i in range(3)]
+        view = FavoriteView(SimpleNamespace(), 1, 2, 3, songs)
+        labels = [o.label for o in view.children[0].options]
+        self.assertTrue(labels[0].startswith("21. ") and labels[2].startswith("23. "))
+        self.assertTrue(all(len(x) <= 100 for x in labels))
+        self.assertIn("長" * 150, _song_line(21, songs[0]))
+
     async def test_empty_has_no_selects(self):
         from views.favorite_views import FavoriteView
 
