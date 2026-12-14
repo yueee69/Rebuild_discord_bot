@@ -164,12 +164,13 @@ class Music(Cog_Extension):
 
         state = self.service.get_state(interaction.guild.id)
         if state.repeat_mode == RepeatMode.SINGLE and state.current:
+            current = state.current
             await interaction.response.defer()
-            await self.service.start_track(interaction.guild, player, state.current)
+            await self.service.start_track(interaction.guild, player, current)
             await self.refresh_panel(interaction.guild)
             await interaction.followup.send(
                 **component_kwargs(
-                    message_components(f"✅ 單曲循環中，已重新播放：{MusicService.track_display(state.current.track, self.bot)}")
+                    message_components(f"✅ 單曲循環中，已重新播放：{MusicService.track_display(current.track, self.bot)}")
                 )
             )
             return
@@ -203,14 +204,15 @@ class Music(Cog_Extension):
             return
 
         # 播超過 5 秒或沒有歷史：重頭播放目前這首
+        current = state.current
         if (player.position or 0) > 5000 or not state.history:
             await interaction.response.defer()
-            await self.service.start_track(interaction.guild, player, state.current)
+            await self.service.start_track(interaction.guild, player, current)
             await self.refresh_panel(interaction.guild)
             return
 
-        await interaction.response.defer()
         previous = self.service.take_previous(interaction.guild.id)
+        await interaction.response.defer()
         await self.service.start_track(interaction.guild, player, previous)
         await self.refresh_panel(interaction.guild)
         await interaction.followup.send(
