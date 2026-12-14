@@ -10,6 +10,11 @@ venv/
 .codegraph/
 .env
 
+.docs/USER_CHANGELOG.md
+
 agent.py
 claude
 scripts/db_tool.py
+
+# 面向用戶的更新公告草稿（僅本機）
+docs/USER_CHANGELOG.md
