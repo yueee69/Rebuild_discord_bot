@@ -235,8 +235,7 @@ class Music(Cog_Extension):
                 MusicPanelPage(
                     self,
                     interaction.guild,
-                    content=f"✅ 已{label} {abs(delta_ms) // 1000} 秒，目前位置 {MusicService.format_duration(target)}
-操作者：{interaction.user.display_name}",
+                    content=f"✅ 已{label} {abs(delta_ms) // 1000} 秒，目前位置 {MusicService.format_duration(target)}\n操作者：{interaction.user.display_name}",
                 ).get_components()
             )
         )
@@ -257,8 +256,7 @@ class Music(Cog_Extension):
                 MusicPanelPage(
                     self,
                     interaction.guild,
-                    content=f"✅ 已打亂佇列（{count} 首）
-操作者：{interaction.user.display_name}",
+                    content=f"✅ 已打亂佇列（{count} 首）\n操作者：{interaction.user.display_name}",
                 ).get_components()
             )
         )

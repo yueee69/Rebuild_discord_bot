@@ -38,6 +38,11 @@ class PanelLayoutTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([c.custom_id for c in view.children], ["music_node_info"])
 
 
+class CogImportTests(unittest.TestCase):
+    def test_cog_module_imports(self):
+        import commands.impl.music  # noqa: F401
+
+
 class ServiceLogicTests(unittest.TestCase):
     def _svc(self):
         svc = MusicService.__new__(MusicService)
