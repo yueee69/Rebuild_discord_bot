@@ -31,7 +31,7 @@
 4. 測試：`python -m unittest discover -s tests -p "test_*.py"`（需將專案根目錄放進 `PYTHONPATH`）
 
 音樂功能的 Lavalink 節點會自動從公開清單取得並探測可用性；若要使用自架節點，可在 `Json/lavalink_nodes.json` 放節點清單（選用）。
-角色經驗計算機的任務資料來自 `data.cy-grimoire.com/public/quests/manifest.json`：程式讀取其中 `files.questsData.file` 組出 CSV 網址（檔名含雜湊，來源更新時會自動跟著變，並驗證 sha256）。資料快取 6 小時，任何一步失敗（網路、雜湊不符、格式改變）都沿用舊資料。另可用本地覆寫檔 `Json/quest_overrides.json` 自行修正（選用，改檔後不需重啟）。格式為 list，以 `chapter`＋`section` 指定任務：
+角色經驗計算機的任務資料來自 `data.cy-grimoire.com/public/quests/manifest.json`：程式讀取其中 `files.questsData.file` 組出 CSV 網址（檔名含雜湊，來源更新時會自動跟著變，並驗證 sha256）。資料快取 6 小時，任何一步失敗（網路、雜湊不符、格式改變）都沿用舊資料。另可用本地覆寫檔 `Json/quest_overrides.json` 自行修正（選用，改檔後不需重啟；檔案可寫 `//` 與 `/* */` 註解，完整說明與範例見 [docs/quest_overrides.example.jsonc](docs/quest_overrides.example.jsonc)）。格式為 list，以 `chapter`＋`section` 指定任務：
 
 ```json
 [

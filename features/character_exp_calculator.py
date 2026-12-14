@@ -184,6 +184,37 @@ def get_quest_csv(now: float | None = None) -> str:
     return text
 
 
+def strip_json_comments(text: str) -> str:
+    """移除 // 行註解與 /* */ 區塊註解（字串內的不動），讓覆寫檔可以寫說明。"""
+    out: list[str] = []
+    i, length = 0, len(text)
+    in_string = False
+    while i < length:
+        ch = text[i]
+        if in_string:
+            out.append(ch)
+            if ch == "\\" and i + 1 < length:
+                out.append(text[i + 1])
+                i += 1
+            elif ch == '"':
+                in_string = False
+        elif ch == '"':
+            in_string = True
+            out.append(ch)
+        elif text.startswith("//", i):
+            while i < length and text[i] != "\n":
+                i += 1
+            continue
+        elif text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            i = length if end == -1 else end + 2
+            continue
+        else:
+            out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def _load_overrides() -> tuple[list, tuple]:
     """讀本地覆寫檔；檔案不存在回空，格式錯誤時警告並忽略（不影響計算）。"""
     path = constants.CHARACTER_EXP_OVERRIDE_FILE
@@ -193,7 +224,7 @@ def _load_overrides() -> tuple[list, tuple]:
     except OSError:
         return [], (0, 0)
     try:
-        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        data = json.loads(strip_json_comments(path.read_text(encoding="utf-8-sig")))
         if not isinstance(data, list):
             raise ValueError("最外層必須是 list")
         return data, mtime

@@ -177,5 +177,30 @@ class SourceTest(unittest.TestCase):
             self.assertEqual(len(calc.load_main_quests()), 3)  # 格式錯誤：忽略覆寫，不崩
 
 
+EXAMPLE = Path(__file__).resolve().parent.parent / "docs" / "quest_overrides.example.jsonc"
+
+
+class CommentTest(unittest.TestCase):
+    def test_strips_line_and_block_comments_but_not_inside_strings(self):
+        text = '// 說明\n[ /* 區塊 */ {"chapter": 1, "section": 1, "name": "a//b /*c*/", "exp": 5}, // 尾註解\n  {"chapter": 1, "section": 2, "skip": true}\n]'
+        data = json.loads(calc.strip_json_comments(text))
+        self.assertEqual(data[0]["name"], "a//b /*c*/")
+        self.assertEqual(len(data), 2)
+
+    def test_example_file_is_valid_and_empty_as_shipped(self):
+        self.assertEqual(json.loads(calc.strip_json_comments(EXAMPLE.read_text(encoding="utf-8"))), [])
+
+    def test_uncommenting_examples_gives_valid_entries(self):
+        lines = [
+            ln.replace("// {", "{", 1) if ln.strip().startswith("// {") else ln
+            for ln in EXAMPLE.read_text(encoding="utf-8").splitlines()
+        ]
+        data = json.loads(calc.strip_json_comments("\n".join(lines)))
+        self.assertEqual(len(data), 4)
+        with mock.patch("builtins.print") as printed:
+            calc.apply_overrides(calc.parse_quests(CSV), data)
+        printed.assert_not_called()  # 範例本身不會產生任何警告（新增任務有 exp）
+
+
 if __name__ == "__main__":
     unittest.main()
