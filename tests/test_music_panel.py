@@ -1,27 +1,22 @@
-import re
 import unittest
+
+import nextcord
 from types import SimpleNamespace
 
 from features.music.music_service import GuildMusicState, MusicService
 from views.music_views import MusicControlView
 
-EMOJI = re.compile("[\U0001F000-\U0001FAFF☀-➿⬀-⯿⏩-⏺]")
-
-
-def strip_vs(s):
-    return s.replace("︎", "")
-
 
 class PanelLayoutTests(unittest.IsolatedAsyncioTestCase):
-    async def test_fifteen_buttons_three_rows(self):
+    async def test_fifteen_buttons_all_grey_max_five_per_row(self):
         view = MusicControlView(SimpleNamespace(), None)
         self.assertEqual(len(view.children), 15)
         rows = {}
         for item in view.children:
             rows.setdefault(item.row, []).append(item)
-            self.assertIsNone(item.emoji)
-        self.assertEqual(sorted(rows), [0, 1, 2])
-        self.assertTrue(all(len(v) == 5 for v in rows.values()))
+            self.assertEqual(item.style, nextcord.ButtonStyle.secondary)
+        self.assertEqual(sorted(rows), [0, 1, 2, 3, 4])
+        self.assertTrue(all(len(v) <= 5 for v in rows.values()))
 
     async def test_custom_ids_unique(self):
         ids = [c.custom_id for c in MusicControlView(SimpleNamespace(), None).children]
@@ -30,8 +25,8 @@ class PanelLayoutTests(unittest.IsolatedAsyncioTestCase):
     async def test_paused_label(self):
         playing = MusicControlView(SimpleNamespace(), None, paused=False)
         paused = MusicControlView(SimpleNamespace(), None, paused=True)
-        self.assertEqual(playing.toggle_pause.label, "❚❚")
-        self.assertTrue(paused.toggle_pause.label.startswith("▶"))
+        self.assertEqual(playing.toggle_pause.label, "⏸️ 暫停")
+        self.assertEqual(paused.toggle_pause.label, "▶️ 繼續")
 
     async def test_idle_keeps_only_node_info(self):
         view = MusicControlView(SimpleNamespace(), None, has_current=False)

@@ -131,7 +131,6 @@ class MusicPanelPage:
 
     def build_embed(self) -> nextcord.Embed:
         embed = nextcord.Embed(title="目前正在播放的歌曲訊息", color=nextcord.Colour.blurple())
-        embed.set_footer(text=PANEL_LEGEND)
 
         if not self.state.current:
             embed.description = "目前沒有正在播放的歌曲。"
@@ -223,33 +222,25 @@ def truncate_track_label(music, track, limit: int) -> str:
     return text if len(text) <= limit else text[:limit - 1] + "…"
 
 
-# 控制面板按鈕的符號（純文字，不是 emoji）。
-# U+FE0E 是「請用文字樣式顯示」的標記，避免手機把符號畫成彩色 emoji；沒有它也只是可能變彩色。
-TEXT_STYLE = "︎"
+# 控制面板按鈕文字（emoji + 短文字）。暫停鍵會依播放狀態切換文字。
 GLYPHS = {
-    "prev": "⏮" + TEXT_STYLE,
-    "pause": "❚❚",
-    "play": "▶" + TEXT_STYLE,
-    "next": "⏭" + TEXT_STYLE,
-    "rewind": "≪",
-    "forward": "≫",
-    "vol_down": "♪−",
-    "vol_up": "♪＋",
-    "volume": "♫",
-    "mode": "↻",
-    "shuffle": "⇄",
-    "queue": "☰",
-    "history": "↺",
-    "node": "ⓘ",
-    "clear": "⌫",
-    "stop": "■",
+    "prev": "⏮️ 上一首",
+    "pause": "⏸️ 暫停",
+    "play": "▶️ 繼續",
+    "next": "⏭️ 下一首",
+    "rewind": "⏪ -10s",
+    "forward": "⏩ +10s",
+    "vol_down": "🔉 -10",
+    "vol_up": "🔊 +10",
+    "volume": "📢 音量",
+    "mode": "🔄 模式",
+    "shuffle": "🔀 打亂",
+    "queue": "📋 佇列",
+    "history": "📜 歷史",
+    "node": "🌐 節點",
+    "clear": "🗑️ 清空",
+    "stop": "⏹️ 停止",
 }
-
-PANEL_LEGEND = (
-    "⏮ 上一首　❚❚/▶ 暫停・播放　⏭ 下一首　≪ ≫ 快退・快轉 10 秒\n"
-    "♪− ♪＋ 音量　♫ 輸入音量　↻ 播放模式　⇄ 打亂佇列\n"
-    "☰ 佇列　↺ 歷史　ⓘ 節點　⌫ 清空佇列　■ 停止並離開"
-)
 
 SEEK_STEP_MS = 10_000
 VOLUME_STEP = 10
@@ -260,9 +251,11 @@ class MusicControlView(nextcord.ui.View):
 
     guild_id 為 None 時是「重啟後接管舊面板」用的通用版本，改以點擊當下的伺服器為準。
     排列：
-      第 1 排  上一首  暫停/播放  下一首  快退  快轉
-      第 2 排  音量減  音量加    輸入音量  播放模式  打亂
-      第 3 排  佇列    歷史      節點資訊  清空佇列  停止
+      第 1 排  上一首  暫停/繼續  下一首
+      第 2 排  快退 10 秒  快轉 10 秒
+      第 3 排  音量減  音量加  輸入音量
+      第 4 排  播放模式  打亂佇列
+      第 5 排  佇列  歷史  節點  清空佇列  停止
     """
 
     def __init__(self, music, guild_id: int | None, has_current: bool = True, paused: bool = False):
@@ -301,55 +294,55 @@ class MusicControlView(nextcord.ui.View):
     async def skip(self, button: nextcord.ui.Button, interaction: Interaction):
         await self.music.skip(interaction)
 
-    @nextcord.ui.button(label=GLYPHS["rewind"], style=nextcord.ButtonStyle.secondary, custom_id="music_rewind", row=0)
+    @nextcord.ui.button(label=GLYPHS["rewind"], style=nextcord.ButtonStyle.secondary, custom_id="music_rewind", row=1)
     async def rewind(self, button: nextcord.ui.Button, interaction: Interaction):
         await self.music.seek_by(interaction, -SEEK_STEP_MS)
 
-    @nextcord.ui.button(label=GLYPHS["forward"], style=nextcord.ButtonStyle.secondary, custom_id="music_forward", row=0)
+    @nextcord.ui.button(label=GLYPHS["forward"], style=nextcord.ButtonStyle.secondary, custom_id="music_forward", row=1)
     async def forward(self, button: nextcord.ui.Button, interaction: Interaction):
         await self.music.seek_by(interaction, SEEK_STEP_MS)
 
     # ---- 第 2 排 ----
-    @nextcord.ui.button(label=GLYPHS["vol_down"], style=nextcord.ButtonStyle.secondary, custom_id="music_vol_down", row=1)
+    @nextcord.ui.button(label=GLYPHS["vol_down"], style=nextcord.ButtonStyle.secondary, custom_id="music_vol_down", row=2)
     async def volume_down(self, button: nextcord.ui.Button, interaction: Interaction):
         await self.music.step_volume(interaction, -VOLUME_STEP)
 
-    @nextcord.ui.button(label=GLYPHS["vol_up"], style=nextcord.ButtonStyle.secondary, custom_id="music_vol_up", row=1)
+    @nextcord.ui.button(label=GLYPHS["vol_up"], style=nextcord.ButtonStyle.secondary, custom_id="music_vol_up", row=2)
     async def volume_up(self, button: nextcord.ui.Button, interaction: Interaction):
         await self.music.step_volume(interaction, VOLUME_STEP)
 
-    @nextcord.ui.button(label=GLYPHS["volume"], style=nextcord.ButtonStyle.secondary, custom_id="music_volume", row=1)
+    @nextcord.ui.button(label=GLYPHS["volume"], style=nextcord.ButtonStyle.secondary, custom_id="music_volume", row=2)
     async def volume(self, button: nextcord.ui.Button, interaction: Interaction):
         guild_id = self.guild_id if self.guild_id is not None else interaction.guild.id
         state = self.music.service.get_state(guild_id)
         await interaction.response.send_modal(VolumeModal(self.music, state.volume))
 
-    @nextcord.ui.button(label=GLYPHS["mode"], style=nextcord.ButtonStyle.secondary, custom_id="music_repeat", row=1)
+    @nextcord.ui.button(label=GLYPHS["mode"], style=nextcord.ButtonStyle.secondary, custom_id="music_repeat", row=3)
     async def repeat(self, button: nextcord.ui.Button, interaction: Interaction):
         await self.music.toggle_repeat(interaction)
 
-    @nextcord.ui.button(label=GLYPHS["shuffle"], style=nextcord.ButtonStyle.secondary, custom_id="music_shuffle", row=1)
+    @nextcord.ui.button(label=GLYPHS["shuffle"], style=nextcord.ButtonStyle.secondary, custom_id="music_shuffle", row=3)
     async def shuffle(self, button: nextcord.ui.Button, interaction: Interaction):
         await self.music.shuffle_queue(interaction)
 
     # ---- 第 3 排 ----
-    @nextcord.ui.button(label=GLYPHS["queue"], style=nextcord.ButtonStyle.secondary, custom_id="music_queue", row=2)
+    @nextcord.ui.button(label=GLYPHS["queue"], style=nextcord.ButtonStyle.secondary, custom_id="music_queue", row=4)
     async def queue(self, button: nextcord.ui.Button, interaction: Interaction):
         await self.music.show_queue(interaction)
 
-    @nextcord.ui.button(label=GLYPHS["history"], style=nextcord.ButtonStyle.secondary, custom_id="music_history", row=2)
+    @nextcord.ui.button(label=GLYPHS["history"], style=nextcord.ButtonStyle.secondary, custom_id="music_history", row=4)
     async def history(self, button: nextcord.ui.Button, interaction: Interaction):
         await self.music.show_history(interaction)
 
-    @nextcord.ui.button(label=GLYPHS["node"], style=nextcord.ButtonStyle.secondary, custom_id="music_node_info", row=2)
+    @nextcord.ui.button(label=GLYPHS["node"], style=nextcord.ButtonStyle.secondary, custom_id="music_node_info", row=4)
     async def node_info(self, button: nextcord.ui.Button, interaction: Interaction):
         await self.music.show_node_info(interaction)
 
-    @nextcord.ui.button(label=GLYPHS["clear"], style=nextcord.ButtonStyle.secondary, custom_id="music_panel_clear", row=2)
+    @nextcord.ui.button(label=GLYPHS["clear"], style=nextcord.ButtonStyle.secondary, custom_id="music_panel_clear", row=4)
     async def clear_queue(self, button: nextcord.ui.Button, interaction: Interaction):
         await self.music.confirm_clear_queue(interaction)
 
-    @nextcord.ui.button(label=GLYPHS["stop"], style=nextcord.ButtonStyle.danger, custom_id="music_stop", row=2)
+    @nextcord.ui.button(label=GLYPHS["stop"], style=nextcord.ButtonStyle.secondary, custom_id="music_stop", row=4)
     async def stop(self, button: nextcord.ui.Button, interaction: Interaction):
         await self.music.stop_and_disconnect(interaction)
 
