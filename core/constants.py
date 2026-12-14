@@ -9,11 +9,9 @@ TIME_ZONE = 8  # UTC+8
 CHARACTER_MAX_LEVEL = 330
 CHARACTER_EXP_QUEST_SKIP_COST = 500_000
 CHARACTER_EXP_DIARY_ENUMERATION_LIMIT = 20
-CHARACTER_EXP_QUEST_CSV_URL = (
-    "https://docs.google.com/spreadsheets/d/"
-    "1hh66cAWlDk2uJlAbv2ivdrRNQYuK4RPuWF4iB48T31g/pub"
-    "?gid=1111992028&single=true&output=csv&range=A:I"
-)
+# 任務資料來源：先讀 manifest，再依其中 files.questsData.file 組出 CSV 網址（檔名含雜湊，更新時會變）
+CHARACTER_EXP_QUEST_BASE_URL = "https://data.cy-grimoire.com/public/quests/"
+CHARACTER_EXP_QUEST_MANIFEST_URL = CHARACTER_EXP_QUEST_BASE_URL + "manifest.json"
 CHARACTER_EXP_CSV_TTL_SECONDS = 6 * 3600   # 遠端 CSV 的快取時間，過期後下次指令才重抓
 _JSON_DIR = Path(__file__).resolve().parent.parent / "Json"
 CHARACTER_EXP_CSV_CACHE_FILE = _JSON_DIR / "quest_csv_cache.json"      # 遠端 CSV 的磁碟快取（自動產生）

@@ -1,7 +1,9 @@
 import csv
+import hashlib
 import io
 import json
 import math
+import re
 import time
 from dataclasses import dataclass
 
@@ -69,10 +71,8 @@ def parse_quests(csv_text: str) -> list[QuestExp]:
     current_chapter: int | None = None
     current_chapter_name = ""
 
-    for index, row in enumerate(rows):
-        if index < 2:
-            continue
-
+    for row in rows:
+        # 表頭列的「節」「經驗值」不是數字，會被下面的檢查自然略過，不依賴表頭有幾列
         row = [*row, "", "", "", "", "", "", "", "", ""]
         chapter_value = row[0].strip()
         if chapter_value.isdigit():
@@ -107,60 +107,91 @@ def parse_quests(csv_text: str) -> list[QuestExp]:
 
 # ---------- 資料來源：遠端 CSV（記憶體＋磁碟快取）＋本地覆寫檔 ----------
 
-_csv_state: dict = {"text": None, "fetched_at": 0.0}
+_csv_state: dict = {"text": None, "fetched_at": 0.0, "file": None}
 _quest_cache: dict = {"key": None, "quests": ()}
+_SAFE_CSV_NAME = re.compile(r"^[A-Za-z0-9._-]+\.csv$")
 
 
-def _read_disk_cache() -> tuple[str, float] | None:
+def _read_disk_cache() -> tuple[str, float, str | None] | None:
     try:
         data = json.loads(constants.CHARACTER_EXP_CSV_CACHE_FILE.read_text(encoding="utf-8"))
-        return str(data["csv"]), float(data["fetched_at"])
+        return str(data["csv"]), float(data["fetched_at"]), data.get("file")
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
 
-def _write_disk_cache(text: str, fetched_at: float) -> None:
+def _write_disk_cache(text: str, fetched_at: float, file: str | None) -> None:
     try:
         constants.CHARACTER_EXP_CSV_CACHE_FILE.write_text(
-            json.dumps({"fetched_at": fetched_at, "csv": text}), encoding="utf-8"
+            json.dumps({"fetched_at": fetched_at, "file": file, "csv": text}), encoding="utf-8"
         )
     except OSError:
         pass
 
 
+def _fetch_manifest_entry() -> tuple[str, str | None]:
+    """讀 manifest，回傳 (CSV 檔名, sha256)。檔名含雜湊，所以不能寫死網址。"""
+    response = requests.get(constants.CHARACTER_EXP_QUEST_MANIFEST_URL, timeout=20)
+    response.raise_for_status()
+    entry = response.json()["files"]["questsData"]
+    file = str(entry["file"])
+    if not _SAFE_CSV_NAME.match(file):  # 只接受單純檔名，避免被導去其他路徑
+        raise ValueError(f"manifest 的檔名不合法：{file!r}")
+    return file, entry.get("sha256")
+
+
+def _download_csv(file: str, sha256: str | None) -> str:
+    response = requests.get(constants.CHARACTER_EXP_QUEST_BASE_URL + file, timeout=20)
+    response.raise_for_status()
+    if sha256 and hashlib.sha256(response.content).hexdigest() != sha256.lower():
+        raise ValueError("CSV 的 sha256 與 manifest 不符")
+    text = response.content.decode("utf-8-sig")
+    if not parse_quests(text):  # 來源改了格式：寧可沿用舊資料，也不要算出空結果
+        raise ValueError("CSV 解析不到任何任務，格式可能已改變")
+    return text
+
+
 def get_quest_csv(now: float | None = None) -> str:
-    """取得任務 CSV：新鮮的快取優先，過期才重抓；重抓失敗時沿用舊資料，不讓指令因網路問題失效。"""
+    """取得任務 CSV：新鮮的快取優先；過期才問 manifest，檔名沒變就不重抓內容。
+
+    任何一步失敗（網路、雜湊不符、格式不明）都沿用舊資料，不讓指令因來源問題失效。
+    """
     now = time.time() if now is None else now
     ttl = constants.CHARACTER_EXP_CSV_TTL_SECONDS
 
     if _csv_state["text"] is None:
         disk = _read_disk_cache()
         if disk:
-            _csv_state["text"], _csv_state["fetched_at"] = disk
+            _csv_state["text"], _csv_state["fetched_at"], _csv_state["file"] = disk
 
     if _csv_state["text"] is not None and now - _csv_state["fetched_at"] < ttl:
         return _csv_state["text"]
 
     try:
-        response = requests.get(constants.CHARACTER_EXP_QUEST_CSV_URL, timeout=20)
-        response.raise_for_status()
-    except requests.RequestException:
+        file, sha256 = _fetch_manifest_entry()
+        if _csv_state["text"] is not None and file == _csv_state["file"]:
+            _csv_state["fetched_at"] = now  # 內容沒變，只延長快取
+            return _csv_state["text"]
+        text = _download_csv(file, sha256)
+    except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
         if _csv_state["text"] is not None:
-            return _csv_state["text"]  # 抓不到：用舊的
+            print(f"(exp calculator) 更新任務資料失敗，沿用舊資料：{exc}")
+            return _csv_state["text"]
         raise
 
-    _csv_state["text"], _csv_state["fetched_at"] = response.text, now
-    _write_disk_cache(response.text, now)
-    return response.text
+    _csv_state["text"], _csv_state["fetched_at"], _csv_state["file"] = text, now, file
+    _write_disk_cache(text, now, file)
+    return text
 
 
-def _load_overrides() -> tuple[list, float]:
+def _load_overrides() -> tuple[list, tuple]:
     """讀本地覆寫檔；檔案不存在回空，格式錯誤時警告並忽略（不影響計算）。"""
     path = constants.CHARACTER_EXP_OVERRIDE_FILE
     try:
-        mtime = path.stat().st_mtime
+        stat = path.stat()
+        mtime = (stat.st_mtime_ns, stat.st_size)  # 連大小一起比，短時間內連改兩次也能察覺
     except OSError:
-        return [], 0.0
+        return [], (0, 0)
     try:
         data = json.loads(path.read_text(encoding="utf-8-sig"))
         if not isinstance(data, list):
