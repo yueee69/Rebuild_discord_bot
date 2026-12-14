@@ -54,13 +54,13 @@ class FilterTests(RandomBase):
                   self.msg("/slash command here"), self.make_message("<@999> 你好呀你好呀", mentions_bot=True)):
             self.assertFalse(self.chat._should_random_reply(m), m.content)
 
-    def test_dm_and_other_guild_ignored(self):
+    def test_dm_ignored_other_guild_allowed(self):
         dm = self.msg()
         dm.guild = None
         other = self.msg()
         other.guild = type("G", (), {"id": 1})()
         self.assertFalse(self.chat._should_random_reply(dm))
-        self.assertFalse(self.chat._should_random_reply(other))
+        self.assertTrue(self.chat._should_random_reply(other))  # 不限定伺服器名單，靠頻道白名單控管
 
     def test_other_channel_ignored(self):
         with patch.object(constants, "AI_RANDOM_REPLY_CHANNEL_IDS", (555,)):

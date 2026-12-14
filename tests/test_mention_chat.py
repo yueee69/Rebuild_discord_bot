@@ -140,7 +140,7 @@ class FilterTests(Base):
         other = self.make_message()
         other.guild = MagicMock()
         other.guild.id = 1
-        self.assertFalse(self.chat._is_for_me(other))
+        self.assertTrue(self.chat._is_for_me(other))  # AI 聊天不限定伺服器名單
 
     def test_clean_text(self):
         other = MagicMock()

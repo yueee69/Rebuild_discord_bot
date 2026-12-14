@@ -64,8 +64,6 @@ class MentionChat:
     def _is_for_me(self, message) -> bool:
         if message.author.bot or message.guild is None:
             return False
-        if message.guild.id not in constants.ENABLE_COMMAND_USE_GUILDS:
-            return False
         return self.bot.user in message.mentions
 
     def _should_random_reply(self, message) -> bool:
@@ -73,7 +71,7 @@ class MentionChat:
         channel_id = message.channel.id
         if channel_id not in constants.AI_RANDOM_REPLY_CHANNEL_IDS:
             return False
-        if message.author.bot or message.guild is None or message.guild.id not in constants.ENABLE_COMMAND_USE_GUILDS:
+        if message.author.bot or message.guild is None:
             return False
         text = (message.content or "").strip()
         if len(text) < constants.AI_RANDOM_REPLY_MIN_CHARS or text.startswith(("!", "/")):

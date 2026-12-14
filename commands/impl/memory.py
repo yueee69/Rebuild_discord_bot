@@ -12,7 +12,7 @@ class Memory(Cog_Extension):
     def __init__(self, bot):
         super().__init__(bot)
 
-    @nextcord.slash_command(name="我的記憶", description="查看與管理 AI 對你的個人化記憶（只有你看得到）", guild_ids=constants.ENABLE_COMMAND_USE_GUILDS)
+    @nextcord.slash_command(name="我的記憶", description="查看與管理 AI 對你的個人化記憶（只有你看得到）")
     @nextcord.ext.application_checks.guild_only()
     async def memory(self, interaction: Interaction):
         embed, view, ephemeral, content = Main_handler.main(interaction)
