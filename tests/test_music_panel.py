@@ -15,7 +15,9 @@ class PanelLayoutTests(unittest.IsolatedAsyncioTestCase):
         for item in view.children:
             rows.setdefault(item.row, []).append(item)
             self.assertEqual(item.style, nextcord.ButtonStyle.secondary)
-        self.assertEqual(sorted(rows), [0, 1, 2, 3, 4])
+        self.assertEqual(sorted(rows), [0, 1, 2])
+        self.assertEqual([c.custom_id for c in rows[0]], ["music_rewind", "music_prev", "music_toggle_pause", "music_skip", "music_forward"])
+        self.assertEqual([c.custom_id for c in rows[1]], ["music_vol_down", "music_repeat", "music_volume", "music_shuffle", "music_vol_up"])
         self.assertTrue(all(len(v) <= 5 for v in rows.values()))
 
     async def test_custom_ids_unique(self):
