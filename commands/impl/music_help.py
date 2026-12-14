@@ -2,8 +2,8 @@ import nextcord
 from nextcord import Interaction
 from nextcord.ext import application_checks
 
-from new_bot.commands.base_command import Cog_Extension
-from new_bot.core import constants
+from commands.base_command import Cog_Extension
+from core import constants
 from views.music_views import MusicHelpPage, component_kwargs
 
 

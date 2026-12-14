@@ -1,6 +1,6 @@
 from datetime import datetime, timezone, timedelta
 from dataclasses import dataclass
-from new_bot.core import constants
+from core import constants
 
 @dataclass
 class FormattedTime:

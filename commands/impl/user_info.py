@@ -1,7 +1,7 @@
 import nextcord
 from nextcord import Interaction
 
-from new_bot.commands.base_command import Cog_Extension
+from commands.base_command import Cog_Extension
 from core import constants
 from managers import user_manager
 from views.user_info_view import Create

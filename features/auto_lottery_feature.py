@@ -1,4 +1,4 @@
-from new_bot.features.feature import Feature
+from features.feature import Feature
 
 class AutoLotteryFeature(Feature):
     

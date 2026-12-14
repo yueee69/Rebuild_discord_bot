@@ -5,7 +5,7 @@ from managers import user_manager
 from views.lottery_views import get_components
 from utils import global_views
 from core import constants
-from new_bot.commands.base_command import Cog_Extension
+from commands.base_command import Cog_Extension
 
 class Lottery(Cog_Extension):
     def __init__(self, bot):

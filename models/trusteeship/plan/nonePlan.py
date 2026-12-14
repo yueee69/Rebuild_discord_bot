@@ -1,6 +1,6 @@
 from dataclasses import dataclass
-from new_bot.models.trusteeship.enums.buy_type import AutoBuy_Plan
-from new_bot.models.trusteeship.basePlan import DailyTrusteeshipPlan
+from models.trusteeship.enums.buy_type import AutoBuy_Plan
+from models.trusteeship.basePlan import DailyTrusteeshipPlan
 
 @dataclass
 class NonePlan(DailyTrusteeshipPlan):

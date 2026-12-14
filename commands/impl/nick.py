@@ -7,7 +7,7 @@ from managers.user_manager import UserManager
 from utils import global_views
 from core import constants
 
-from new_bot.commands.base_command import Cog_Extension
+from commands.base_command import Cog_Extension
 from views.nick_view import Create
 
 class Nick(Cog_Extension):

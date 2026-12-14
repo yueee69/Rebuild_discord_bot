@@ -1,8 +1,8 @@
 import nextcord
 from nextcord import Interaction, SlashOption
 
-from new_bot.commands.base_command import Cog_Extension
-from new_bot.views.exchnge_fortune_views import Create
+from commands.base_command import Cog_Extension
+from views.exchnge_fortune_views import Create
 from utils import global_views
 from core import constants
 from managers import user_manager

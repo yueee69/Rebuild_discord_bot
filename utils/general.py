@@ -1,3 +1,5 @@
+import contextlib
+import os
 import random
 import json
 from pathlib import Path
@@ -85,21 +87,29 @@ class Toolkit():
         return jsons[0] if len(jsons) == 1 else jsons
     
     @classmethod
-    def dump_jsons(self, *file_pairs:tuple) -> bool:
+    def dump_jsons(self, *file_pairs: tuple) -> bool:
+        """寫入 Json/ 下的檔案：先寫暫存檔再替換，避免寫到一半崩潰留下殘缺檔。成功回傳 True。"""
         base_path = Path(__file__).resolve().parent.parent / "Json"
         try:
-            for name, file in file_pairs:
-                json_path = base_path / name
-                try:
-                    with json_path.open("w", encoding="utf-8") as f:
-                        json.dump(file, f, ensure_ascii=False, indent=4)
-                except:
-                    print(f'Cant find {name}')
-                    return False
-        except ValueError:
+            pairs = [(name, data) for name, data in file_pairs]
+        except (TypeError, ValueError):
             print(f"無法解包 {file_pairs} ，確認是否是 ('json_name.json', file) 的類型")
             return False
-        
+
+        for name, data in pairs:
+            json_path = base_path / name
+            tmp_path = json_path.with_name(json_path.name + ".tmp")
+            try:
+                with tmp_path.open("w", encoding="utf-8") as f:
+                    json.dump(data, f, ensure_ascii=False, indent=4)
+                os.replace(tmp_path, json_path)
+            except (OSError, TypeError, ValueError) as exc:
+                print(f"無法寫入 {name}: {exc}")
+                with contextlib.suppress(OSError):
+                    tmp_path.unlink()
+                return False
+        return True
+
     @classmethod
     def check_money_is_enough(self, money: int, price: int) -> bool:
         return money >= price

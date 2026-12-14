@@ -3,7 +3,7 @@ from nextcord import Interaction
 
 from command_factory import daily_shop_factory
 
-from new_bot.commands.base_command import Cog_Extension
+from commands.base_command import Cog_Extension
 from core import constants
 
 class DailyShop(Cog_Extension):

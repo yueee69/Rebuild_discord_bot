@@ -1,3 +1,4 @@
+import asyncio
 from dataclasses import dataclass
 
 import nextcord
@@ -68,14 +69,20 @@ class CharacterExpCalculatorModal(nextcord.ui.Modal):
             current_exp_percent = float(self.current_exp_percent.value)
             target_level = int(self.target_level.value)
             target_exp_percent = float(self.target_exp_percent.value)
-        except ValueError as exc:
-            await interaction.response.send_message(**_send_kwargs(BASIC_VIEW.views(content=str(exc), ephemeral=True)))
+        except ValueError:
+            await interaction.response.send_message(
+                **_send_kwargs(BASIC_VIEW.views(
+                    content="請輸入數字，例如：等級 `200`、經驗百分比 `35.5`。", ephemeral=True
+                ))
+            )
             return
 
         await interaction.response.defer()
 
         try:
-            result = calculate_character_exp_plans(
+            # 首次會下載任務表且 DP 為 CPU 運算，丟到執行緒避免卡住整個 bot
+            result = await asyncio.to_thread(
+                calculate_character_exp_plans,
                 current_level=current_level,
                 current_percent=current_exp_percent,
                 target_level=target_level,
@@ -85,7 +92,10 @@ class CharacterExpCalculatorModal(nextcord.ui.Modal):
             await interaction.followup.send(**_send_kwargs(BASIC_VIEW.views(content=str(exc))))
             return
         except Exception as exc:
-            await interaction.followup.send(**_send_kwargs(BASIC_VIEW.views(content=f"計算失敗：`{exc}`")))
+            print(f"(exp calculator) failed: {exc!r}")
+            await interaction.followup.send(
+                **_send_kwargs(BASIC_VIEW.views(content="計算失敗，任務表可能暫時無法取得，請稍後再試。", ephemeral=True))
+            )
             return
 
         if result.required_exp == 0:
@@ -102,15 +112,15 @@ class CharacterExpCalculatorModal(nextcord.ui.Modal):
             )
             return
 
-        quests = load_main_quests()
+        quests = await asyncio.to_thread(load_main_quests)
         user_input = CharacterExpInput(
             current_level=current_level,
             current_exp_percent=current_exp_percent,
             target_level=target_level,
             target_exp_percent=target_exp_percent,
         )
-        view = DiaryPlanSelectView(result, quests, user_input)
-        await interaction.followup.send(
+        view = DiaryPlanSelectView(result, quests, user_input, owner_id=interaction.user.id)
+        view.message = await interaction.followup.send(
             **_send_kwargs(view.build_summary_components())
         )
 
@@ -121,8 +131,11 @@ class DiaryPlanSelectView(nextcord.ui.View):
         result: CharacterExpResult,
         quests: tuple[QuestExp, ...],
         user_input: CharacterExpInput,
+        owner_id: int | None = None,
     ):
         super().__init__(timeout=300)
+        self.owner_id = owner_id
+        self.message = None
         self.result = result
         self.quests = quests
         self.user_input = user_input
@@ -131,6 +144,21 @@ class DiaryPlanSelectView(nextcord.ui.View):
         for chunk_index, start in enumerate(range(0, len(self.plans), 25), start=1):
             chunk = self.plans[start:start + 25]
             self.add_item(DiaryPlanSelect(self, chunk, start, chunk_index))
+
+    async def interaction_check(self, interaction: Interaction) -> bool:
+        if self.owner_id is not None and interaction.user.id != self.owner_id:
+            await interaction.response.send_message("這是別人的計算結果，請自己用 /角色經驗計算機 開啟。", ephemeral=True)
+            return False
+        return True
+
+    async def on_timeout(self):
+        for item in self.children:
+            item.disabled = True
+        if self.message:
+            try:
+                await self.message.edit(view=self)
+            except nextcord.HTTPException:
+                pass
 
     def build_summary_components(self) -> BASIC_VIEW:
         fewest_diary_plan = self.plans[0]
@@ -265,6 +293,9 @@ def _add_lines_fields(embed: nextcord.Embed, title: str, lines: list[str], *, ma
     for line in lines:
         line_length = len(line) + 1
         if chunk and chunk_length + line_length > max_chars:
+            if len(embed.fields) >= 23 or len(embed) > 4800:  # Discord 上限：25 欄位／6000 字
+                chunk.append("…（內容過長，已截斷）")
+                break
             field_name = title if field_index == 1 else f"{title} ({field_index})"
             embed.add_field(name=field_name, value="\n".join(chunk), inline=False)
             chunk = []

@@ -16,20 +16,41 @@
 
 ---
 
+## 🚀 啟動方式
+
+1. Python 3.11，安裝依賴：`pip install -r requirements.txt`
+2. 在專案根目錄建立 `.env`（已被 `.gitignore` 排除，勿提交）：
+
+   | 變數 | 用途 |
+   |---|---|
+   | `BOT_TOKEN` / `TEST_BOT_TOKEN` | Discord 機器人 token（`main.py` 讀取哪一個請看 `bot.run`） |
+   | `CLAUDE_KEY` | Claude API 金鑰（AI 功能） |
+   | `CHATGPT_KEY` | OpenAI 金鑰（備援 provider，可不填） |
+
+3. 執行 `python main.py`
+4. 測試：`python -m unittest discover -s tests -p "test_*.py"`（需將專案根目錄放進 `PYTHONPATH`）
+
+音樂功能的 Lavalink 節點會自動從公開清單取得並探測可用性；若要使用自架節點，可在 `Json/lavalink_nodes.json` 放節點清單（選用）。
+經濟系統的賺幣開關在 `core/constants.py` 的 `ECONOMY_EARNING_ENABLED`。
+專案審查發現與處理進度見 [docs/REVIEW_ISSUES.md](docs/REVIEW_ISSUES.md)，AI 功能設計見 [docs/AI_FEATURE_PLAN.md](docs/AI_FEATURE_PLAN.md)。
+
+---
+
 ## 📂 專案結構
 
 ```
 discord-bot
-├── Ai/                       # 專為與chatgpt交互的模塊資料夾
+├── Ai/                       # AI 模組：Claude／GPT 統一介面、用量限制、工具、對話代理
 ├── callbacks                 # 依指令為單位，用於驅動UI交互後的回應
 ├── views                     # 依指令為單位，用於創建該指令會用到的所有視圖組件
 ├── commands/impl             # Discord 機器人指令模組
 ├── core/constants            # 用於存放各種字串、定數
-├── events/                   # (開發中)用於監聽各種觸發事件(例如: on_message等)
+├── events/                   # 用於監聽各種觸發事件(on_message、錯誤處理等)
 ├── features/                 # (開發中)此功能是用來實現自動購買的服務
 ├── Json/                     # 保留舊版的Json，只有重構內部的Json架構
 ├── Lottery/                  # 抽獎的驅動資料夾，由main_driver負責啟動各獎池的驅動器，大致架構利用了抽象、策略模式
-├── models/                   # 將Json的檔案物件化(一個json為一個單位)
+├── managers/                 # 各資料的管理器（SQLite），用戶、道具、抽獎、商店等
+├── models/                   # (未啟用)自動託管方案的雛形
 ├── profile_management/       # 需要權限級指令的存放資料夾(更改暱稱、指定身分組、創建身分組)，包括main_driver
 |   ├── drivers/              # 存放各種指令driver的資料夾，架構和pattern和Lottery差不多
 │   ├── DiscordPermissionsTool/ #存放需要權限級操作的模塊(創建身分組、加派身分組、更改別人的暱稱等)

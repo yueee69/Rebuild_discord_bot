@@ -1,9 +1,9 @@
-from new_bot.models.trusteeship.plan.diamondPlan import DiamondPlan
-from new_bot.models.trusteeship.plan.goldPlan import GoldPlan
-from new_bot.models.trusteeship.plan.platinumPlan import PlatinumPlan
-from new_bot.models.trusteeship.plan.nonePlan import NonePlan
-from new_bot.models.trusteeship.basePlan import DailyTrusteeshipPlan
-from new_bot.models.trusteeship.enums.buy_type import AutoBuy_Plan
+from models.trusteeship.plan.diamondPlan import DiamondPlan
+from models.trusteeship.plan.goldPlan import GoldPlan
+from models.trusteeship.plan.platinumPlan import PlatinumPlan
+from models.trusteeship.plan.nonePlan import NonePlan
+from models.trusteeship.basePlan import DailyTrusteeshipPlan
+from models.trusteeship.enums.buy_type import AutoBuy_Plan
 
 class PlanFactory:
     _plans = {

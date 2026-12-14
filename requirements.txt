@@ -1,10 +1,12 @@
-nextcord
-lavalink
-openai
-python-dotenv
+# 執行環境：Python 3.11
+nextcord>=2.6,<3
+aiohttp>=3.9
+lavalink>=5.11,<6
+anthropic>=2.19
+openai>=2.0
+python-dotenv>=1.0
 pytz
-requests
-typing_extensions
-captcha
+requests>=2.31
+captcha>=0.7
+Pillow>=10
 webcolors==1.11.1
-anthropic

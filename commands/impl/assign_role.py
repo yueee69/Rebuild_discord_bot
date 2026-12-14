@@ -2,7 +2,7 @@ import nextcord
 import nextcord.ext.application_checks
 from nextcord import Interaction, SlashOption
 
-from new_bot.commands.base_command import Cog_Extension
+from commands.base_command import Cog_Extension
 
 from core import constants
 from managers.user_manager import UserManager
