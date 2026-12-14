@@ -90,9 +90,6 @@ class Norm_pool(Lottery):
                 is_pity_reset=pool == "大獎",
             ))
 
-            if prize == "空氣":
-                lottery_data.air_times += 1
-
 
         return results
 

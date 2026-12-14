@@ -142,7 +142,7 @@ class User:
     def fortune(self, value: int):
         value = int(value)
         if value < 0:
-            return
+            raise ValueError("陽壽不能為負數")
         self._fortune = value
         self._mark_dirty()
 

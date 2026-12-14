@@ -138,10 +138,37 @@ class DailyShopManager(SingletonSQLiteManager):
             """, (str(user_id), self.today_key()))
             return self.cursor.fetchone() is not None
 
-    def reserve_daily_purchase(self, user_id: str | int, position: int) -> str:
+    def release_daily_purchase(self, user_id: str | int, position: int) -> None:
+        """購買失敗時歸還額度與庫存（僅限今天、同一人、同一商品）。"""
+        with self._lock:
+            self.cursor.execute(
+                "DELETE FROM daily_shop_purchases WHERE user_id = ? AND shop_date = ? AND item_position = ?",
+                (str(user_id), self.today_key(), int(position)),
+            )
+            if self.cursor.rowcount == 1:
+                self.cursor.execute(
+                    "UPDATE daily_shop_goods SET left_count = left_count + 1 WHERE position = ?",
+                    (int(position),),
+                )
+            self.conn.commit()
+            self._remember_database_signature()
+        for goods in self.shop_data:
+            if goods.row_id == int(position):
+                goods._left_count = goods.left_count + 1
+                break
+
+    def reserve_daily_purchase(
+        self,
+        user_id: str | int,
+        position: int,
+        *,
+        expected_item: str | None = None,
+        expected_price: int | None = None,
+    ) -> str:
         """
         Reserves a daily-shop purchase before reward delivery.
-        Returns: ok, already_purchased, sold_out, not_found
+        若提供 expected_item／expected_price，商品或價格與資料庫不同（例如跨日刷新）就回 changed。
+        Returns: ok, already_purchased, sold_out, not_found, changed
         """
         uid = str(user_id)
         today = self.today_key()
@@ -149,7 +176,7 @@ class DailyShopManager(SingletonSQLiteManager):
 
         with self._lock:
             self.cursor.execute("""
-                SELECT item, left_count
+                SELECT item, left_count, price
                 FROM daily_shop_goods
                 WHERE position = ?
             """, (int(position),))
@@ -157,7 +184,11 @@ class DailyShopManager(SingletonSQLiteManager):
             if not row:
                 return "not_found"
 
-            item_name, left_count = row
+            item_name, left_count, db_price = row
+            if (expected_item is not None and item_name != expected_item) or (
+                expected_price is not None and int(db_price) != int(expected_price)
+            ):
+                return "changed"
             if int(left_count) <= 0:
                 return "sold_out"
 

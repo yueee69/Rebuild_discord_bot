@@ -26,9 +26,14 @@ class Driver:
 
         userLotteryData = LotteryStateManager().get(userData.user_id)
 
-        prize = gacha_tools.Norm_pool().draw(userLotteryData, times)
-        dump_items.Norm_pool().dump_items(prize, userData)
+        # 先扣陽壽再抽：中途失敗時退還，不會留下免費的抽獎進度
         pool.deduct_fortune(userData, times)
+        try:
+            prize = gacha_tools.Norm_pool().draw(userLotteryData, times)
+            dump_items.Norm_pool().dump_items(prize, userData)
+        except Exception:
+            userData.fortune += times * pool.PRICE_PER_LOTTERY
+            raise
 
         return view_constructor.Constructor.compelete(prize), prize
     
@@ -42,11 +47,15 @@ class Driver:
         if view:
             return view
 
-        userLotteryData.item_pool_is_lottery = True
-
-        prize = gacha_tools.Item_pool().draw(constants.ITEM_LOTTERY_DRAW_COUNT)
-        dump_items.Item_pool().dump_items(prize, userData)
         pool.deduct_fortune(userData, 1)
+        userLotteryData.item_pool_is_lottery = True
+        try:
+            prize = gacha_tools.Item_pool().draw(constants.ITEM_LOTTERY_DRAW_COUNT)
+            dump_items.Item_pool().dump_items(prize, userData)
+        except Exception:
+            userData.fortune += pool.PRICE_PER_LOTTERY
+            userLotteryData.item_pool_is_lottery = False
+            raise
 
         return view_constructor.Constructor.item_compelete(prize)
     

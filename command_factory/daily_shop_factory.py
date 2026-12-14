@@ -7,6 +7,7 @@ from callbacks import daily_shop_callback
 from views import daily_shop_views, BASIC_VIEW
 from utils.interaction_validator import InteractionValidator
 from managers.daily_shop_manager import DailyShopManager, DailyShopData
+from events.impl.daily_event import DailyEvent
 from managers.user_manager import User, UserManager
 
 from utils import global_views
@@ -94,7 +95,18 @@ class Page:
                 await daily_shop_callback.Message.edit(interaction, comp)
                 return
 
-            reserve_status = shop_manager.reserve_daily_purchase(purchaser_id, context.index)
+            if UserManager().get_meta(DailyEvent.META_KEY) != UserManager.today_key():
+                comp = daily_shop_views.ConfirmYes(context).error_page("商店正在更新今日商品，請稍後再重新開啟每日商店。")
+                await daily_shop_callback.Message.edit(interaction, comp)
+                return
+
+            reserve_status = shop_manager.reserve_daily_purchase(
+                purchaser_id, context.index, expected_item=item.item, expected_price=item.price
+            )
+            if reserve_status == "changed":
+                comp = daily_shop_views.ConfirmYes(context).error_page("商品內容已更新，請重新開啟每日商店。")
+                await daily_shop_callback.Message.edit(interaction, comp)
+                return
             if reserve_status == "already_purchased":
                 comp = daily_shop_views.ConfirmYes(context).error_page("你今天已經購買過每日商店商品了，請明天再來。")
                 await daily_shop_callback.Message.edit(interaction, comp)
@@ -109,8 +121,16 @@ class Page:
                 return
 
             comp = daily_shop_views.ConfirmYes(context).get_page()
-            Buytools.Calculater.daily_shop_buy(context, item.price)
-            await daily_shop_callback.Message.edit(interaction, comp)
+            try:
+                Buytools.Calculater.daily_shop_buy(context, item.price)
+                await daily_shop_callback.Message.edit(interaction, comp)
+            except Exception:
+                # 扣款或更新訊息失敗：歸還額度與幣，用戶不會白白丟掉今天的購買機會
+                shop_manager.release_daily_purchase(purchaser_id, context.index)
+                buyer = Tool.get_user(purchaser_id)
+                if buyer.coin < coin:
+                    buyer.receive_transfer(coin - buyer.coin)
+                raise
             await ItemRewardAllocator(
                 items = [context.item.item],
                 user_id = purchaser_id,
