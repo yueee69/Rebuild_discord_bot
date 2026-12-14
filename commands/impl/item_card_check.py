@@ -10,7 +10,7 @@ class Item_card_check(Cog_Extension):
     def __init__(self, bot):
         super().__init__(bot)
         
-    @nextcord.slash_command(name="道具卡背包", description="確認自己的道具卡數量", guild_ids=constants.ENABLE_COMMAND_USE_GUILDS)
+    @nextcord.slash_command(name="道具卡背包", description="確認自己的道具卡數量", guild_ids=constants.GAME_COMMAND_GUILDS)
     async def item_card_check(self, interaction: Interaction):  
         embed, view, ephemeral, content = Create.get_components(interaction)
 

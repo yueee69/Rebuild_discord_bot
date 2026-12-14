@@ -14,7 +14,7 @@ class Exchange_fortune(Cog_Extension):
     @nextcord.slash_command(
         name='兌換陽壽',
         description=f'{constants.FORTUNE_COIN_PRICE}鮭魚幣=1陽壽',
-        guild_ids=constants.ENABLE_COMMAND_USE_GUILDS
+        guild_ids=constants.GAME_COMMAND_GUILDS
     )
     async def exchange_fortune(
         self,

@@ -13,7 +13,7 @@ class Assign_role(Cog_Extension):
     def __init__(self, bot):
         super().__init__(bot)
 
-    @nextcord.slash_command(name='指定身分組', description='指定身分組到某人身上', guild_ids=constants.ENABLE_COMMAND_USE_GUILDS)
+    @nextcord.slash_command(name='指定身分組', description='指定身分組到某人身上', guild_ids=constants.GAME_COMMAND_GUILDS)
     @nextcord.ext.application_checks.guild_only()
     async def assign_role(
         self,

@@ -14,7 +14,7 @@ class Lottery_history(Cog_Extension):
     def __init__(self, bot):
         super().__init__(bot)
 
-    @nextcord.slash_command(name='歷史紀錄', description='查看抽獎的歷史紀錄', guild_ids=constants.ENABLE_COMMAND_USE_GUILDS)
+    @nextcord.slash_command(name='歷史紀錄', description='查看抽獎的歷史紀錄', guild_ids=constants.GAME_COMMAND_GUILDS)
     async def lottery_history(
         self,
         interaction: Interaction, 

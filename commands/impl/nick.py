@@ -14,7 +14,7 @@ class Nick(Cog_Extension):
     def __init__(self, bot):
         super().__init__(bot)
         
-    @nextcord.slash_command(name="指定暱稱", description="消耗卡片修改暱稱", guild_ids=constants.ENABLE_COMMAND_USE_GUILDS)
+    @nextcord.slash_command(name="指定暱稱", description="消耗卡片修改暱稱", guild_ids=constants.GAME_COMMAND_GUILDS)
     @nextcord.ext.application_checks.guild_only() #只能在伺服器使用
     async def rank(
         self, 

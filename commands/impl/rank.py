@@ -12,7 +12,7 @@ class Rank(Cog_Extension):
     def __init__(self, bot):
         super().__init__(bot)
         
-    @nextcord.slash_command(name="排行榜", description="展示各種排行", guild_ids=constants.ENABLE_COMMAND_USE_GUILDS)
+    @nextcord.slash_command(name="排行榜", description="展示各種排行", guild_ids=constants.GAME_COMMAND_GUILDS)
     async def rank(self, interaction: Interaction):
         userManager = user_manager.UserManager()
         _, status = userManager.get_user(interaction.user.id)

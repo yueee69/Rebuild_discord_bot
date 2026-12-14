@@ -17,7 +17,7 @@ class Pay(Cog_Extension):
     def __init__(self, bot):
         super().__init__(bot)
         
-    @nextcord.slash_command(name="匯款", description="將可轉帳的幣種匯給其他玩家", guild_ids=constants.ENABLE_COMMAND_USE_GUILDS)
+    @nextcord.slash_command(name="匯款", description="將可轉帳的幣種匯給其他玩家", guild_ids=constants.GAME_COMMAND_GUILDS)
     @nextcord.ext.application_checks.guild_only() #只能在伺服器使用
     async def pay(
         self, 

@@ -13,7 +13,7 @@ class Create_role(Cog_Extension):
     def __init__(self, bot):
         super().__init__(bot)
         
-    @nextcord.slash_command(name="創建身分組", description="消耗卡片創建身分組", guild_ids=constants.ENABLE_COMMAND_USE_GUILDS)
+    @nextcord.slash_command(name="創建身分組", description="消耗卡片創建身分組", guild_ids=constants.GAME_COMMAND_GUILDS)
     @nextcord.ext.application_checks.guild_only() #只能在伺服器使用
     async def create_role(
         self, 

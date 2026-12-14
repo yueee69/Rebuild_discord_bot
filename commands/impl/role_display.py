@@ -10,7 +10,7 @@ class Role_display(Cog_Extension):
     def __init__(self, bot):
         super().__init__(bot)
         
-    @nextcord.slash_command(name="列出可被指定的身分組", description="展示可被操作的身分組", guild_ids=constants.ENABLE_COMMAND_USE_GUILDS)
+    @nextcord.slash_command(name="列出可被指定的身分組", description="展示可被操作的身分組", guild_ids=constants.GAME_COMMAND_GUILDS)
     async def role_display(self, interaction: Interaction):
         await interaction.response.defer(with_message = True)
 

@@ -11,7 +11,7 @@ class Lottery(Cog_Extension):
     def __init__(self, bot):
         super().__init__(bot)
         
-    @nextcord.slash_command(name="抽獎", description="展現陽壽的時候到了！", guild_ids=constants.ENABLE_COMMAND_USE_GUILDS)
+    @nextcord.slash_command(name="抽獎", description="展現陽壽的時候到了！", guild_ids=constants.GAME_COMMAND_GUILDS)
     async def lottery(
         self,
         interaction: Interaction,

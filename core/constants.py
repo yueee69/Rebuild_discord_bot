@@ -198,3 +198,8 @@ ENABLE_COMMAND_USE_GUILDS = [
     972795227779772418,
     988729128121430036
 ]
+
+# 碰到「錢 / 遊戲內容」的指令只在這些伺服器『看得到、用得了』（Discord 只會在這些 guild 註冊該指令）。
+# 預設跟 ENABLE_COMMAND_USE_GUILDS 一樣；要縮小範圍就改成自己列的 guild id，例如 [972795227779772418]。
+# 修改後需重啟機器人，指令才會重新同步。
+GAME_COMMAND_GUILDS = list(ENABLE_COMMAND_USE_GUILDS)
