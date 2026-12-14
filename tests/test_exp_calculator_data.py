@@ -162,6 +162,21 @@ class SourceTest(unittest.TestCase):
         self.site.fail = True  # 快取仍新鮮，不該連網
         self.assertEqual(calc.get_quest_csv(now=60), CSV)
 
+    def test_legacy_or_foreign_disk_cache_is_discarded(self):
+        cache = constants.CHARACTER_EXP_CSV_CACHE_FILE
+        # 舊版快取：沒有 source／file（例如來自已棄用的舊來源）
+        cache.write_text(json.dumps({"fetched_at": 0, "csv": "舊來源內容"}), encoding="utf-8")
+        text = calc.get_quest_csv(now=60)  # 若沿用快取就會回傳舊內容且不連網
+        self.assertEqual(text, CSV)
+        self.assertGreater(self.site.count("manifest.json"), 0)
+
+    def test_cache_from_other_source_is_discarded(self):
+        cache = constants.CHARACTER_EXP_CSV_CACHE_FILE
+        cache.write_text(json.dumps({
+            "source": "https://old.example/manifest.json", "file": "x.csv", "fetched_at": 0, "csv": "別的來源",
+        }), encoding="utf-8")
+        self.assertEqual(calc.get_quest_csv(now=60), CSV)
+
     def test_no_data_and_no_network_raises(self):
         self.site.fail = True
         with self.assertRaises(requests.ConnectionError):

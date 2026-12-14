@@ -115,7 +115,10 @@ _SAFE_CSV_NAME = re.compile(r"^[A-Za-z0-9._-]+\.csv$")
 def _read_disk_cache() -> tuple[str, float, str | None] | None:
     try:
         data = json.loads(constants.CHARACTER_EXP_CSV_CACHE_FILE.read_text(encoding="utf-8"))
-        return str(data["csv"]), float(data["fetched_at"]), data.get("file")
+        # 快取必須來自目前的 manifest；舊來源或舊格式的快取一律作廢，避免沿用過時資料
+        if data.get("source") != constants.CHARACTER_EXP_QUEST_MANIFEST_URL or not data.get("file"):
+            return None
+        return str(data["csv"]), float(data["fetched_at"]), data["file"]
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
@@ -123,7 +126,11 @@ def _read_disk_cache() -> tuple[str, float, str | None] | None:
 def _write_disk_cache(text: str, fetched_at: float, file: str | None) -> None:
     try:
         constants.CHARACTER_EXP_CSV_CACHE_FILE.write_text(
-            json.dumps({"fetched_at": fetched_at, "file": file, "csv": text}), encoding="utf-8"
+            json.dumps({
+                "source": constants.CHARACTER_EXP_QUEST_MANIFEST_URL,
+                "fetched_at": fetched_at, "file": file, "csv": text,
+            }),
+            encoding="utf-8",
         )
     except OSError:
         pass
