@@ -524,6 +524,25 @@ class MusicService:
         state.queue.clear()
         return count
 
+    def shuffle_queue(self, guild_id: int) -> int:
+        state = self.get_state(guild_id)
+        random.shuffle(state.queue)
+        return len(state.queue)
+
+    def take_previous(self, guild_id: int) -> QueuedTrack | None:
+        """取出上一首並把目前這首放回佇列最前面；沒有歷史則回傳 None。"""
+        state = self.get_state(guild_id)
+        if not state.history:
+            return None
+        previous = state.history.pop()
+        if state.current:
+            state.queue.insert(0, state.current)
+        return previous
+
+    @staticmethod
+    def clamp_seek(position_ms: int, delta_ms: int, duration_ms: int) -> int:
+        return max(0, min(position_ms + delta_ms, max(0, duration_ms - 1000)))
+
     def jump_to_queue_index(self, guild_id: int, index: int) -> QueuedTrack | None:
         state = self.get_state(guild_id)
         if 0 <= index < len(state.queue):

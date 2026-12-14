@@ -9,6 +9,7 @@ from views.music_views import (
     MusicControlView,
     MusicPanelPage,
     MusicQueuePage,
+    PanelClearConfirmView,
     component_kwargs,
     edit_kwargs,
     message_components,
@@ -188,6 +189,90 @@ class Music(Cog_Extension):
         await self.refresh_panel(interaction.guild)
         await interaction.followup.send(
             **component_kwargs(message_components(f"✅ 已跳過目前歌曲\n正在播放：{MusicService.track_display(next_track.track, self.bot)}"))
+        )
+
+    async def previous(self, interaction: Interaction):
+        player = self.service.get_player(interaction)
+        if not player:
+            await interaction.response.send_message(**component_kwargs(message_components("我目前不在語音頻道。")))
+            return
+
+        state = self.service.get_state(interaction.guild.id)
+        if not state.current:
+            await interaction.response.send_message(**component_kwargs(message_components("目前沒有正在播放的歌曲。")))
+            return
+
+        # 播超過 5 秒或沒有歷史：重頭播放目前這首
+        if (player.position or 0) > 5000 or not state.history:
+            await interaction.response.defer()
+            await self.service.start_track(interaction.guild, player, state.current)
+            await self.refresh_panel(interaction.guild)
+            return
+
+        await interaction.response.defer()
+        previous = self.service.take_previous(interaction.guild.id)
+        await self.service.start_track(interaction.guild, player, previous)
+        await self.refresh_panel(interaction.guild)
+        await interaction.followup.send(
+            **component_kwargs(message_components(f"✅ 回到上一首：{MusicService.track_display(previous.track, self.bot)}"))
+        )
+
+    async def seek_by(self, interaction: Interaction, delta_ms: int):
+        player = self.service.get_player(interaction)
+        track = player.current if player else None
+        if not track:
+            await interaction.response.send_message(**component_kwargs(message_components("目前沒有正在播放的歌曲。")))
+            return
+        if getattr(track, "stream", False) or not getattr(track, "is_seekable", True):
+            await interaction.response.send_message(**component_kwargs(message_components("直播或不支援跳轉的歌曲無法快轉。")))
+            return
+
+        target = MusicService.clamp_seek(player.position or 0, delta_ms, track.duration)
+        await player.seek(target)
+        label = "快轉" if delta_ms > 0 else "快退"
+        await interaction.response.edit_message(
+            **edit_kwargs(
+                MusicPanelPage(
+                    self,
+                    interaction.guild,
+                    content=f"✅ 已{label} {abs(delta_ms) // 1000} 秒，目前位置 {MusicService.format_duration(target)}
+操作者：{interaction.user.display_name}",
+                ).get_components()
+            )
+        )
+
+    async def step_volume(self, interaction: Interaction, delta: int):
+        state = self.service.get_state(interaction.guild.id)
+        await self.set_volume(interaction, max(0, min(100, state.volume + delta)), edit_panel=True)
+
+    async def shuffle_queue(self, interaction: Interaction):
+        state = self.service.get_state(interaction.guild.id)
+        if len(state.queue) < 2:
+            await interaction.response.send_message(**component_kwargs(message_components("佇列少於 2 首，不需要打亂。")))
+            return
+
+        count = self.service.shuffle_queue(interaction.guild.id)
+        await interaction.response.edit_message(
+            **edit_kwargs(
+                MusicPanelPage(
+                    self,
+                    interaction.guild,
+                    content=f"✅ 已打亂佇列（{count} 首）
+操作者：{interaction.user.display_name}",
+                ).get_components()
+            )
+        )
+
+    async def confirm_clear_queue(self, interaction: Interaction):
+        state = self.service.get_state(interaction.guild.id)
+        if not state.queue:
+            await interaction.response.send_message(**component_kwargs(message_components("目前佇列是空的。")))
+            return
+
+        await interaction.response.send_message(
+            f"確定要清空佇列嗎？共 {len(state.queue)} 首歌。",
+            view=PanelClearConfirmView(self, interaction.guild.id),
+            ephemeral=True,
         )
 
     async def toggle_repeat(self, interaction: Interaction):
