@@ -1,8 +1,9 @@
 import csv
 import io
+import json
 import math
+import time
 from dataclasses import dataclass
-from functools import lru_cache
 
 import requests
 
@@ -61,11 +62,8 @@ def calculate_required_exp(
     return max(0, math.ceil(target_total - current_total))
 
 
-@lru_cache(maxsize=1)
-def load_main_quests() -> tuple[QuestExp, ...]:
-    response = requests.get(constants.CHARACTER_EXP_QUEST_CSV_URL, timeout=20)
-    response.raise_for_status()
-    rows = csv.reader(io.StringIO(response.text))
+def parse_quests(csv_text: str) -> list[QuestExp]:
+    rows = csv.reader(io.StringIO(csv_text))
 
     quests: list[QuestExp] = []
     current_chapter: int | None = None
@@ -104,7 +102,126 @@ def load_main_quests() -> tuple[QuestExp, ...]:
             )
         )
 
-    return tuple(quests)
+    return quests
+
+
+# ---------- 資料來源：遠端 CSV（記憶體＋磁碟快取）＋本地覆寫檔 ----------
+
+_csv_state: dict = {"text": None, "fetched_at": 0.0}
+_quest_cache: dict = {"key": None, "quests": ()}
+
+
+def _read_disk_cache() -> tuple[str, float] | None:
+    try:
+        data = json.loads(constants.CHARACTER_EXP_CSV_CACHE_FILE.read_text(encoding="utf-8"))
+        return str(data["csv"]), float(data["fetched_at"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _write_disk_cache(text: str, fetched_at: float) -> None:
+    try:
+        constants.CHARACTER_EXP_CSV_CACHE_FILE.write_text(
+            json.dumps({"fetched_at": fetched_at, "csv": text}), encoding="utf-8"
+        )
+    except OSError:
+        pass
+
+
+def get_quest_csv(now: float | None = None) -> str:
+    """取得任務 CSV：新鮮的快取優先，過期才重抓；重抓失敗時沿用舊資料，不讓指令因網路問題失效。"""
+    now = time.time() if now is None else now
+    ttl = constants.CHARACTER_EXP_CSV_TTL_SECONDS
+
+    if _csv_state["text"] is None:
+        disk = _read_disk_cache()
+        if disk:
+            _csv_state["text"], _csv_state["fetched_at"] = disk
+
+    if _csv_state["text"] is not None and now - _csv_state["fetched_at"] < ttl:
+        return _csv_state["text"]
+
+    try:
+        response = requests.get(constants.CHARACTER_EXP_QUEST_CSV_URL, timeout=20)
+        response.raise_for_status()
+    except requests.RequestException:
+        if _csv_state["text"] is not None:
+            return _csv_state["text"]  # 抓不到：用舊的
+        raise
+
+    _csv_state["text"], _csv_state["fetched_at"] = response.text, now
+    _write_disk_cache(response.text, now)
+    return response.text
+
+
+def _load_overrides() -> tuple[list, float]:
+    """讀本地覆寫檔；檔案不存在回空，格式錯誤時警告並忽略（不影響計算）。"""
+    path = constants.CHARACTER_EXP_OVERRIDE_FILE
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return [], 0.0
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        if not isinstance(data, list):
+            raise ValueError("最外層必須是 list")
+        return data, mtime
+    except (OSError, ValueError) as exc:
+        print(f"(exp calculator) 覆寫檔 {path.name} 無法讀取，已忽略：{exc}")
+        return [], mtime
+
+
+def apply_overrides(quests: list[QuestExp], overrides: list) -> tuple[QuestExp, ...]:
+    """以 (chapter, section) 為鍵套用覆寫：改經驗、改名稱、skip 排除、或新增任務。
+
+    無效的項目只警告並略過。結果依 (chapter, section) 排序。
+    """
+    by_key = {(q.chapter, q.section): q for q in quests}
+
+    for entry in overrides:
+        try:
+            if not isinstance(entry, dict):
+                raise ValueError("每筆必須是物件")
+            key = (int(entry["chapter"]), int(entry["section"]))
+            exp = entry.get("exp")
+            if exp is not None:
+                exp = int(exp)
+                if exp <= 0:
+                    raise ValueError("exp 必須大於 0")
+        except (KeyError, TypeError, ValueError) as exc:
+            print(f"(exp calculator) 略過無效的覆寫項目 {entry!r}：{exc}")
+            continue
+
+        if entry.get("skip") is True:
+            by_key.pop(key, None)
+            continue
+
+        current = by_key.get(key)
+        if current is None:
+            if exp is None:
+                print(f"(exp calculator) 略過 {key}：新增任務必須提供 exp")
+                continue
+            current = QuestExp(key[0], key[1], str(entry.get("chapter_name", "自訂")), str(entry.get("name", "自訂任務")), exp)
+        by_key[key] = QuestExp(
+            chapter=current.chapter,
+            section=current.section,
+            chapter_name=str(entry.get("chapter_name", current.chapter_name)),
+            section_name=str(entry.get("name", current.section_name)),
+            exp=exp if exp is not None else current.exp,
+        )
+
+    return tuple(sorted(by_key.values(), key=lambda q: (q.chapter, q.section)))
+
+
+def load_main_quests() -> tuple[QuestExp, ...]:
+    """遠端 CSV ＋ 本地覆寫檔。內容沒變時直接用上次的結果。"""
+    text = get_quest_csv()
+    overrides, mtime = _load_overrides()
+    key = (hash(text), mtime)
+    if _quest_cache["key"] != key:
+        _quest_cache["quests"] = apply_overrides(parse_quests(text), overrides)
+        _quest_cache["key"] = key
+    return _quest_cache["quests"]
 
 
 def calculate_character_exp_plans(
