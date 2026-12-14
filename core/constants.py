@@ -14,6 +14,10 @@ CHARACTER_EXP_QUEST_CSV_URL = (
     "1hh66cAWlDk2uJlAbv2ivdrRNQYuK4RPuWF4iB48T31g/pub"
     "?gid=1111992028&single=true&output=csv&range=A:I"
 )
+CHARACTER_EXP_CSV_TTL_SECONDS = 6 * 3600   # 遠端 CSV 的快取時間，過期後下次指令才重抓
+_JSON_DIR = Path(__file__).resolve().parent.parent / "Json"
+CHARACTER_EXP_CSV_CACHE_FILE = _JSON_DIR / "quest_csv_cache.json"      # 遠端 CSV 的磁碟快取（自動產生）
+CHARACTER_EXP_OVERRIDE_FILE = _JSON_DIR / "quest_overrides.json"       # 本地覆寫檔（自己維護，選用）
 
 # ======== coin activity settings =========
 USER_LEVEL_COIN_UNIT = 1500
