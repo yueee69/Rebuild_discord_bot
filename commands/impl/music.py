@@ -6,6 +6,7 @@ from core import constants
 from features.music.music_service import MusicService, QueuedTrack, RepeatMode
 from commands.base_command import Cog_Extension
 from managers.favorite_song_manager import FavoriteSongManager
+from views.favorite_views import FavoritePage
 from views.music_views import (
     MusicControlView,
     MusicPanelPage,
@@ -47,7 +48,7 @@ class Music(Cog_Extension):
             **component_kwargs(message_components(f"✅ 成功加入 `{channel_name}` 語音頻道！"))
         )
 
-    @nextcord.slash_command(name="播放", description="透過連結播放或加入佇列", guild_ids=constants.ENABLE_COMMAND_USE_GUILDS)
+    @nextcord.slash_command(name="點歌", description="透過連結播放或加入佇列", guild_ids=constants.ENABLE_COMMAND_USE_GUILDS)
     @application_checks.guild_only()
     async def play(
         self,
@@ -55,6 +56,17 @@ class Music(Cog_Extension):
         link: str = SlashOption(name="連結", description="貼上 YouTube 或是 Spotify 歌曲連結", required=True),
     ):
         await interaction.response.defer()
+        await self.play_link(interaction, link)
+
+    @nextcord.slash_command(name="最愛歌曲", description="管理並播放你的最愛歌曲", guild_ids=constants.ENABLE_COMMAND_USE_GUILDS)
+    @application_checks.guild_only()
+    async def favorite_songs(self, interaction: Interaction):
+        await interaction.response.send_message(
+            **component_kwargs(FavoritePage(self, interaction.user).get_components())
+        )
+
+    async def play_link(self, interaction: Interaction, link: str):
+        """/播放 與最愛清單共用：呼叫前必須已經 defer。"""
         player = await self.service.connect_to_author_voice(interaction)
         if not player:
             return

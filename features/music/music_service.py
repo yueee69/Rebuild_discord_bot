@@ -39,7 +39,7 @@ class GuildMusicState:
 
 
 PanelRefreshCallback = Callable[[nextcord.Guild], Awaitable[None]]
-LAVALINK_VOLUME_DIVISOR = 6
+LAVALINK_VOLUME_DIVISOR = 2
 MAX_ACTIVE_NODES = 3            # 同時維持幾個健康節點（多一個就多一份備援）
 NODE_MAINTAIN_INTERVAL = 300    # 背景檢查/補節點的間隔（秒）
 
@@ -416,6 +416,34 @@ class MusicService:
 
         return [result.tracks[0]], None
 
+    async def lookup_tracks(self, link: str) -> tuple[list[lavalink.AudioTrack], str | None]:
+        """不需要語音連線的查詢（供最愛清單新增用）。失敗會丟 RuntimeError。"""
+        if not self.client:
+            raise RuntimeError("音樂系統尚未就緒")
+
+        last_error: Exception | None = None
+        tried: set[str] = set()
+        for _ in range(max(1, MAX_ACTIVE_NODES)):
+            node = self._select_ready_node(exclude_names=tried)
+            if not node:
+                break
+            tried.add(node.name)
+            try:
+                result = await self.client.get_tracks(link, node=node)
+            except (aiohttp.ClientError, lavalink.LavalinkError, OSError, asyncio.TimeoutError) as exc:
+                last_error = exc
+                self._mark_node_unavailable(exc)
+                continue
+            if result.load_type == lavalink.LoadType.ERROR:
+                raise RuntimeError(result.error.message if result.error else "Lavalink 載入失敗")
+            if result.load_type == lavalink.LoadType.EMPTY or not result.tracks:
+                return [], None
+            if result.load_type == lavalink.LoadType.PLAYLIST:
+                return list(result.tracks), result.playlist_info.name or "playlist"
+            return [result.tracks[0]], None
+
+        raise RuntimeError(f"沒有可用的 Lavalink 節點{f'：{last_error}' if last_error else ''}")
+
     async def start_track(
         self,
         guild: nextcord.Guild,
@@ -424,6 +452,8 @@ class MusicService:
         *,
         reset_failures: bool = True,
     ):
+        if queued is None:
+            raise ValueError("start_track 需要一首歌")
         state = self.get_state(guild.id)
         state.current = queued
         if reset_failures:
@@ -570,6 +600,10 @@ class MusicService:
         print(f"(music) track ended: reason={event.reason.value}")
         if event.reason in (lavalink.EndReason.REPLACED, lavalink.EndReason.CLEANUP, lavalink.EndReason.STOPPED):
             return
+        # 載入失敗時 Lavalink 會先送 TrackException 再送 TrackEnd(loadFailed)：
+        # 換節點重試／跳下一首都交給 exception 處理，這裡不能再跳一次，否則會跟重試搶著改 current。
+        if event.reason == lavalink.EndReason.LOAD_FAILED:
+            return
 
         await self._advance_after_event(event.player)
 
@@ -589,19 +623,23 @@ class MusicService:
             return False
 
         state = self.get_state(guild.id)
-        if not state.current:
+        current = state.current
+        if not current:
             return False
 
         if player.node:
-            state.current.failed_nodes.add(player.node.name)
+            current.failed_nodes.add(player.node.name)
 
-        if len(state.current.failed_nodes) >= max(len(self._configured_nodes()), 1):
+        if len(current.failed_nodes) >= max(len(self._configured_nodes()), 1):
             print("(music) all Lavalink nodes failed for current track; advancing queue.")
             return False
 
         try:
-            await self._recover_node(player, exclude_names=state.current.failed_nodes)
-            await self.start_track(guild, player, state.current, reset_failures=False)
+            await self._recover_node(player, exclude_names=current.failed_nodes)
+            # 切換節點期間如果已經換歌／停止，就不要再重播舊的那首
+            if state.current is not current:
+                return True
+            await self.start_track(guild, player, current, reset_failures=False)
             print(f"(music) retried current track on Lavalink node: {player.node.name}")
             return True
         except (aiohttp.ClientError, lavalink.LavalinkError, OSError, asyncio.TimeoutError, RuntimeError) as exc:

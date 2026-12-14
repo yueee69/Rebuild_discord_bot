@@ -114,5 +114,43 @@ class TruncateLabelTests(unittest.TestCase):
         self.assertTrue(text.endswith("…"))
 
 
+class FavoriteViewTests(unittest.IsolatedAsyncioTestCase):
+    async def test_page_components(self):
+        from managers.favorite_song_manager import FavoriteSong
+        from views.favorite_views import FavoriteView
+
+        songs = [FavoriteSong("1", f"u{i}", f"歌{i}", "a", "youtube", 1000, i) for i in range(3)]
+        view = FavoriteView(SimpleNamespace(), 1, 0, 0, songs)
+        kinds = [type(c).__name__ for c in view.children]
+        self.assertEqual(kinds.count("FavoritePlaySelect"), 1)
+        self.assertEqual(kinds.count("FavoriteDeleteSelect"), 1)
+        self.assertTrue(view.prev_page.disabled and view.next_page.disabled)
+
+    async def test_empty_has_no_selects(self):
+        from views.favorite_views import FavoriteView
+
+        view = FavoriteView(SimpleNamespace(), 1, 0, 0, [])
+        self.assertEqual([type(c).__name__ for c in view.children].count("FavoritePlaySelect"), 0)
+
+
+class LoadFailedTests(unittest.IsolatedAsyncioTestCase):
+    async def test_track_end_load_failed_is_ignored(self):
+        import lavalink
+
+        svc = MusicService.__new__(MusicService)
+        called = []
+
+        async def advance(player):
+            called.append(player)
+
+        svc._advance_after_event = advance
+        event = SimpleNamespace(reason=lavalink.EndReason.LOAD_FAILED, player=object())
+        await svc._handle_track_end(event)
+        self.assertEqual(called, [])
+        event.reason = lavalink.EndReason.FINISHED
+        await svc._handle_track_end(event)
+        self.assertEqual(len(called), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
