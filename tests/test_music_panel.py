@@ -132,7 +132,7 @@ class FavoriteViewTests(unittest.IsolatedAsyncioTestCase):
 
         songs = [FavoriteSong("1", f"u{i}", "長" * 150, "a", "youtube", 1000, i) for i in range(3)]
         view = FavoriteView(SimpleNamespace(), 1, 2, 3, songs)
-        labels = [o.label for o in view.children[0].options]
+        labels = [o.label for o in next(c for c in view.children if type(c).__name__ == "FavoritePlaySelect").options]
         self.assertTrue(labels[0].startswith("21. ") and labels[2].startswith("23. "))
         self.assertTrue(all(len(x) <= 100 for x in labels))
         self.assertIn("長" * 150, _song_line(21, songs[0]))
