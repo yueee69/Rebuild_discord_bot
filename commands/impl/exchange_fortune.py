@@ -30,7 +30,7 @@ class Exchange_fortune(Cog_Extension):
             status, Create.check_user_status_components(fortune, user)
         )
         await interaction.response.send_message(
-            ephemeral=True,  # 含餘額，不公開
+            ephemeral=ephemeral, 
             **({"embed": embed} if embed else {}),
             **({"view": view} if view else {}),
             **({"content": content} if content else {})

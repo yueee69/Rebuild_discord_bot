@@ -34,7 +34,7 @@ class Pay(Cog_Extension):
         )
         
         await interaction.response.send_message(
-            ephemeral=True,  # 含餘額與驗證碼，不公開
+            ephemeral=ephemeral, 
             **({"embed": embed} if embed else {}),
             **({"view": view} if view else {}),
             **({"content": content} if content else {})
