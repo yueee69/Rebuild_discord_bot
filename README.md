@@ -31,19 +31,6 @@
 4. 測試：`python -m unittest discover -s tests -p "test_*.py"`（需將專案根目錄放進 `PYTHONPATH`）
 
 音樂功能的 Lavalink 節點會自動從公開清單取得並探測可用性；若要使用自架節點，可在 `Json/lavalink_nodes.json` 放節點清單（選用）。
-角色經驗計算機的任務資料來自遠端 CSV（快取 6 小時，抓不到時沿用舊資料），並可用本地覆寫檔 `Json/quest_overrides.json` 自行修正（選用，改檔後不需重啟）。格式為 list，以 `chapter`＋`section` 指定任務：
-
-```json
-[
-  {"chapter": 3, "section": 2, "exp": 500000},
-  {"chapter": 4, "section": 1, "skip": true},
-  {"chapter": 17, "section": 1, "exp": 300000000, "name": "新任務", "chapter_name": "新章節"}
-]
-```
-
-- 已存在的任務：可改 `exp`、`name`、`chapter_name`，或用 `"skip": true` 排除
-- 不存在的任務：必須提供 `exp`，會依章節順序插入
-- 格式有誤的項目會被略過並在 console 警告，不影響其他計算
 經濟系統的賺幣開關在 `core/constants.py` 的 `ECONOMY_EARNING_ENABLED`。
 專案審查發現與處理進度見 [docs/REVIEW_ISSUES.md](docs/REVIEW_ISSUES.md)，AI 功能設計見 [docs/AI_FEATURE_PLAN.md](docs/AI_FEATURE_PLAN.md)。
 
