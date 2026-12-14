@@ -29,9 +29,9 @@ class ColorSelect(Select):
     def __init__(self, random_choice: str, data: object):
         self.data = data
         self.DISPLAY_COLOR = [
-        nextcord.SelectOption(label = "好啊好啊", value = "1", description = "被你指定的用戶會顯示顏色"),
-        nextcord.SelectOption(label = "不要", value = "0", description = "啊就不要"),
-        nextcord.SelectOption(label = "隨便", value = random_choice, description = "隨便。")
+        nextcord.SelectOption(label = "顯示身分組顏色", value = "1", description = "被指定的用戶名字會套用這個身分組的顏色"),
+        nextcord.SelectOption(label = "不顯示顏色", value = "0", description = "只給身分組，不改變名字顏色"),
+        nextcord.SelectOption(label = "隨機決定", value = random_choice, description = "由機器人隨機決定要不要顯示顏色")
     ]
         super().__init__(placeholder = "你要不要顯示顏色？", options = self.DISPLAY_COLOR)
         self.custom_id = "assign_role_display_color"

@@ -32,4 +32,7 @@ class Create:
         description = f'墊抽數 : **__{LotteryInfo.current_lottery_times}__** \n總抽數 : **__{LotteryInfo.total_lottery_times}__**'
         img = "https://cdn.discordapp.com/emojis/1053886138990997664.webp"
 
-        return get_paginated_embed(historyData.get_items(), title, description, img)
+        return get_paginated_embed(
+            historyData.get_items(), title, description, img,
+            interaction=interaction, prevent_stealing=True
+        )

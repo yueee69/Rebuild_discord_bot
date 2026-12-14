@@ -12,7 +12,8 @@ from utils.interaction_validator import InteractionValidator
 class EmbedPaginator(View):
     def __init__(self, data_list: list[dict], title: str, description: str, img: str, max_items: int, per_page: int, 
                  interaction: Interaction, prevent_stealing: bool):
-        super().__init__(timeout=None)
+        super().__init__(timeout=600)
+        self.message = None
         self.title = title
         self.per_page = per_page
         self.description = description
@@ -21,7 +22,7 @@ class EmbedPaginator(View):
         self.max_items = max_items if max_items else len(data_list)
         self.data_list = data_list[:self.max_items]
         self.page = 0
-        self.max_page = (len(self.data_list) - 1) // per_page
+        self.max_page = max((len(self.data_list) - 1) // per_page, 0)
         self.prevent_stealing = prevent_stealing
 
         #只有 prevent_stealing=True 時，才記錄 interaction
@@ -31,6 +32,15 @@ class EmbedPaginator(View):
         self.original_interaction = interaction if prevent_stealing else None
 
         self.update_button_states()
+
+    async def on_timeout(self):
+        for item in self.children:
+            item.disabled = True
+        if self.message:
+            try:
+                await self.message.edit(view=self)
+            except nextcord.HTTPException:
+                pass
 
     def get_page_content(self):
         """取得當前頁面的內容"""

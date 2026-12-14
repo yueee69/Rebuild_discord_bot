@@ -80,15 +80,19 @@ class Callback:
         self,
         amount: str,
         input_password: str,
-        original_password: str,
+        original_password: str | None,
         selected_user_id: str,
         coin_id: str
     ):
         selected_user = await self._resolve_user(selected_user_id)
         coin_name = coin_manager.CoinManager(coin_id, self.interaction.user.id).get_coin_name()
 
+        if original_password is None:
+            await self._fail("驗證碼已過期，已為你換一組新的。", selected_user, coin_id)
+            return
+
         if input_password != original_password:
-            await self._fail("驗證碼錯誤，請重新確認圖片中的文字。", selected_user, coin_id)
+            await self._fail("驗證碼錯誤，已為你換一組新的，請重新輸入。", selected_user, coin_id)
             return
 
         try:

@@ -41,7 +41,7 @@ class MusicHelpPage:
         embed = nextcord.Embed(
             title="音樂機器人快速上手",
             description=(
-                "先進語音房，輸入 `/播放` 貼上連結就能開始。\n"
+                "先進語音頻道，輸入 `/播放` 貼上連結就能開始。\n"
                 "YouTube、Spotify 單曲與歌單都會交給 Lavalink 解析，能不能播主要看目前節點支援。"
             ),
             color=nextcord.Colour.blurple(),
@@ -50,9 +50,9 @@ class MusicHelpPage:
         embed.add_field(
             name="最快播放流程",
             value=(
-                "1. 你先加入一個語音房。\n"
+                "1. 你先加入一個語音頻道。\n"
                 "2. `/播放 連結` 貼上單曲或歌單連結。\n"
-                "3. 機器人會自動加入你的語音房，並建立控制面板。\n"
+                "3. 機器人會自動加入你的語音頻道，並建立控制面板。\n"
                 "4. 後續再用 `/播放` 會直接加入佇列。"
             ),
             inline=False,
@@ -61,7 +61,7 @@ class MusicHelpPage:
             name="常用指令",
             value=(
                 "`/播放` 加歌或播放歌單\n"
-                "`/加入語音` 只讓機器人先進語音房\n"
+                "`/加入語音` 只讓機器人先進語音頻道\n"
                 "`/音樂面板` 重新叫出目前播放控制板\n"
                 "`/音量` 直接設定 0-100 音量\n"
                 "`/離開語音` 停止播放並清空音樂狀態"
@@ -77,7 +77,7 @@ class MusicHelpPage:
                 "📋 打開佇列分頁\n"
                 "📜 查看歷史紀錄\n"
                 "📢 調整音量\n"
-                "⏹️ 停止並離開語音房"
+                "⏹️ 停止並離開語音頻道"
             ),
             inline=False,
         )
@@ -92,8 +92,8 @@ class MusicHelpPage:
         embed.add_field(
             name="操作權限",
             value=(
-                "控制面板、音量、佇列、離開等操作只允許和機器人在同一個語音房的人使用。\n"
-                "如果機器人不在語音房，`/播放` 會以你目前所在的語音房為準。"
+                "控制面板、音量、佇列、離開等操作只允許和機器人在同一個語音頻道的人使用。\n"
+                "如果機器人不在語音頻道，`/播放` 會以你目前所在的語音頻道為準。"
             ),
             inline=False,
         )
@@ -131,9 +131,9 @@ class MusicPanelPage:
         track = self.state.current.track
         embed.add_field(name="歌曲平台 | 名稱", value=MusicService.track_display(track, self.music.bot), inline=False)
         embed.add_field(name="歌曲長度", value=MusicService.format_duration(getattr(track, "duration", getattr(track, "length", 0))), inline=True)
-        embed.add_field(name="點歌用戶", value=self.state.current.requester_name, inline=True)
+        embed.add_field(name="點歌者", value=self.state.current.requester_name, inline=True)
         embed.add_field(name="當前音量", value=str(self.state.volume), inline=True)
-        embed.add_field(name="播放狀態", value=self.state.repeat_mode.value, inline=True)
+        embed.add_field(name="播放模式", value=self.state.repeat_mode.value, inline=True)
         embed.add_field(name="下一首", value=self.queue_preview(), inline=False)
 
         artwork = getattr(track, "artwork_url", None)
@@ -243,7 +243,7 @@ class MusicControlView(nextcord.ui.View):
     async def skip(self, button: nextcord.ui.Button, interaction: Interaction):
         await self.music.skip(interaction)
 
-    @nextcord.ui.button(label="🔄 播放狀態", style=nextcord.ButtonStyle.primary, custom_id="music_repeat")
+    @nextcord.ui.button(label="🔄 播放模式", style=nextcord.ButtonStyle.primary, custom_id="music_repeat")
     async def repeat(self, button: nextcord.ui.Button, interaction: Interaction):
         await self.music.toggle_repeat(interaction)
 
@@ -461,7 +461,7 @@ class QueueJumpSelect(nextcord.ui.Select):
     async def callback(self, interaction: Interaction):
         player = self.music.service.get_player(interaction)
         if not player:
-            await interaction.response.send_message(**component_kwargs(message_components("我目前不在語音房。")))
+            await interaction.response.send_message(**component_kwargs(message_components("我目前不在語音頻道。")))
             return
 
         selected = self.music.service.jump_to_queue_index(self.guild_id, int(self.values[0]))

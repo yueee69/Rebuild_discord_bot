@@ -100,5 +100,21 @@ class ErrorHandlerTest(unittest.IsolatedAsyncioTestCase):
             await handler.on_application_command_error(interaction, RuntimeError("x"))  # 不應拋出
 
 
+
+class CaptchaStoreTest(unittest.TestCase):
+    def test_answer_is_one_time_and_not_in_nonce(self):
+        from features import captcha_store
+        nonce = captcha_store.put("aB3d")
+        self.assertNotIn("aB3d", nonce)
+        self.assertEqual(captcha_store.pop(nonce), "aB3d")
+        self.assertIsNone(captcha_store.pop(nonce))  # 不能重複使用
+
+    def test_expired_answer_is_rejected(self):
+        from features import captcha_store
+        nonce = captcha_store.put("zz")
+        with mock.patch("time.monotonic", return_value=10**9):
+            self.assertIsNone(captcha_store.pop(nonce))
+
+
 if __name__ == "__main__":
     unittest.main()

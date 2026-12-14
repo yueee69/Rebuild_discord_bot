@@ -2,6 +2,7 @@ from utils.general import Toolkit
 from features.coin import coin_manager
 from features.captcha import Captcha
 from callbacks import pay_callback
+from features import captcha_store
 
 from utils.interaction_validator import InteractionValidator
 from utils.discord_model import GenericModal
@@ -101,7 +102,7 @@ class PayEmbeds:
     def search_result(interaction: Interaction, user_data: list[User]) -> Embed:
         embed = Embed(
             title="選擇收款人",
-            description=f"找到 {len(user_data)} 名符合條件的已登記用戶。",
+            description=f"找到符合條件的已登記用戶，共顯示 {len(user_data)} 名（最多 25 名，找不到請輸入更精確的名稱）。",
             color=Toolkit.randomcolor()
         )
         embed.set_author(name=interaction.user.display_name, icon_url=interaction.user.display_avatar.url)
@@ -117,7 +118,7 @@ class PayEmbeds:
         )
         embed.set_author(name=old_interaction.user.display_name, icon_url=old_interaction.user.display_avatar.url)
         embed.add_field(name="幣種", value=f"`{coin_name}`", inline=True)
-        embed.add_field(name="金額", value="`尚未輸入`", inline=True)
+        embed.add_field(name="金額", value="`稍後輸入`", inline=True)
         embed.add_field(
             name="收款人",
             value=f"{selected_user.mention}\n`{_display_user(selected_user)}`",
@@ -136,7 +137,7 @@ class PayEmbeds:
         embed.add_field(name="幣種", value=f"`{coin_name}`", inline=True)
         embed.add_field(name="金額", value=f"`{amount:,}`", inline=True)
         embed.add_field(name="你的餘額", value=f"`{balance:,}`", inline=True)
-        embed.set_footer(text="交易已寫入資料庫。")
+        embed.set_footer(text="轉帳已完成")
         return embed
 
 
@@ -191,7 +192,7 @@ class BuildView(View):
         view = cls(old_interaction)
         button = Button(
             label="輸入金額與驗證碼",
-            custom_id=f"pay_submit|{password}|{selected_user.id}|{coin_id}",
+            custom_id=f"pay_submit|{captcha_store.put(password)}|{selected_user.id}|{coin_id}",
             style=ButtonStyle.green
         )
         button.callback = view.input_page_button_callback
@@ -232,7 +233,8 @@ class BuildView(View):
     async def on_submit(interaction: Interaction, response: dict):
         amount = response["amount"]
         enter_password = response["password"]
-        _, password, selected_user_id, coin_id = interaction.data["custom_id"].split("|", 3)
+        _, nonce, selected_user_id, coin_id = interaction.data["custom_id"].split("|", 3)
+        password = captcha_store.pop(nonce)  # None 代表已過期或已使用
         await pay_callback.Callback(interaction).input_data_handle(
             amount,
             enter_password,

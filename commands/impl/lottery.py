@@ -20,7 +20,7 @@ class Lottery(Cog_Extension):
             description="選擇你要的獎池",
             choices={
                 "普通獎池": "norm_pool",
-                "道具10連抽": "item_pool",
+                f"道具10連抽（{constants.ITEM_LOTTERY_PRICE_PER_DRAW}陽壽・每日1次）": "item_pool",
                 #"王石獎池": "xtal_pool"
             },
             required=True

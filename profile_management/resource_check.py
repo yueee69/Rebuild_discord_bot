@@ -56,10 +56,10 @@ class Create_role_tool(profile_manager):
         
         bot_self = context.interaction.guild.me
         if not bot_self.guild_permissions.manage_roles:
-            return (CheckStatus.FORBIDDEN, "我的權限不足... 我沒有建立身分組的權限")
+            return (CheckStatus.FORBIDDEN, "我缺少「管理身分組」的權限，無法建立身分組。")
         
         if Toolkit.is_custom_color(context.create_role_color):
-            return (CheckStatus.ERROR, f'你輸入的 "{context.create_role_color}" 不是一個有效Hex色碼')
+            return (CheckStatus.ERROR, f'你輸入的 "{context.create_role_color}" 不是有效的 Hex 色碼（例如 #FFAA00）')
         
         if context.create_role_name in self.DO_NOT_ROLE:
             return (CheckStatus.ERROR, f'不可以創建名為 {context.create_role_name} 的身分組！')
@@ -79,10 +79,10 @@ class Assign_role_tool(profile_manager):
 
         bot_self = context.interaction.guild.me
         if not bot_self.guild_permissions.manage_roles:
-            return (CheckStatus.FORBIDDEN, "我的權限不足... 我沒有建立身分組的權限")
+            return (CheckStatus.FORBIDDEN, "我缺少「管理身分組」的權限，無法指定身分組。")
         
         if context.add_role.name in self.DO_NOT_ROLE:
-            return (CheckStatus.ERROR, f'你想壞壞喔 不可以增加 {context.add_role.name} 這個身分組')
+            return (CheckStatus.ERROR, f'不可以指定「{context.add_role.name}」這個身分組。')
         
         if context.add_role in context.target_user.roles and not context.display_color:
             return (CheckStatus.ERROR, "該用戶已經擁有這個身分組 無法再次指定！")

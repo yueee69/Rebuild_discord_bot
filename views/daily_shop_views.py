@@ -27,13 +27,13 @@ class MainPage:
             title = f" ─ {Toolkit.get_greeting()}！{self.user.display_name}，今天是 `{time.month}/{time.day}`",    
             color = Toolkit.randomcolor()
         )
-        embed.set_author(name = "商品清單（每日凌晨刷新）", icon_url = self.user.display_avatar.url)
+        embed.set_author(name = "商品清單（每日凌晨刷新・每人每天限購 1 件）", icon_url = self.user.display_avatar.url)
 
         for idx, item in enumerate(self.goods, start = 1):
             separator = "\n╍╍╍╍╍╍╍╍╍╍╍╍" if idx < len(self.goods) else ""
             embed.add_field(
                 name = f"商品：{item.item}",
-                value = f"價格：**{item.price:,}**\n剩餘數量：**{self.__get_count(item.left_count)}**{separator}",
+                value = f"價格：**{item.price:,}** 鮭魚幣\n剩餘數量：**{self.__get_count(item.left_count)}**{separator}",
                 inline = False
             )
         return embed
@@ -60,10 +60,10 @@ class ConfirmPage:
     def build_confirm_embed(self) -> Embed:
         embed = Embed(
             title = "是否購買這個商品？",
-            description = f"**商品：{self.item.item}**\n價格：**{self.item.price:,}**\n剩餘數量：**{self.item.left_count}**",
+            description = f"**商品：{self.item.item}**\n價格：**{self.item.price:,}** 鮭魚幣\n剩餘數量：**{self.item.left_count}**",
             color = Toolkit.randomcolor()
         )
-        embed.set_author(name = "商品清單（每日凌晨刷新）", icon_url = self.user.display_avatar.url)
+        embed.set_author(name = "商品清單（每日凌晨刷新・每人每天限購 1 件）", icon_url = self.user.display_avatar.url)
 
         return embed
     
@@ -90,10 +90,10 @@ class ConfirmYes:
     def build_confirm_embed(self):
         embed = Embed(
             title = "購買成功！",
-            description = f"**商品：{self.item.item}**\n價格：**{self.item.price:,}**",
+            description = f"**商品：{self.item.item}**\n價格：**{self.item.price:,}** 鮭魚幣",
             color = Toolkit.randomcolor(),
         )
-        embed.set_author(name = "商品清單（每日凌晨刷新）", icon_url = self.user.display_avatar.url)
+        embed.set_author(name = "商品清單（每日凌晨刷新・每人每天限購 1 件）", icon_url = self.user.display_avatar.url)
         embed.set_thumbnail(url = "https://cdn.discordapp.com/emojis/1075897670029287455.gif")
 
         return embed

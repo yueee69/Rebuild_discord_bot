@@ -65,7 +65,7 @@ class ColorSelect(Select):
 class RoleCreateModal(GenericModal):
     def __init__(self, select: str, service: str, is_custom: bool):
         input_fields = get_create_model_files(select, is_custom)
-        super().__init__(title="填寫身分組資訊 (´ー`)", input_fields = input_fields, custom_callback = RoleCreateModal.callback, custom_id = f"{service}/{select}")
+        super().__init__(title="填寫身分組資訊", input_fields = input_fields, custom_callback = RoleCreateModal.callback, custom_id = f"{service}/{select}")
 
     @staticmethod
     async def callback(interaction: Interaction, response: dict):
@@ -76,7 +76,8 @@ def get_create_model_files(select: str, is_custom: bool) -> list:
         {
             "name": "name",
             "label": "身分組名稱",
-            "placeholder": "創建的名稱",
+            "placeholder": "創建的名稱（最多 100 字）",
+            "max_length": 100,
             "required": True,
             "style": nextcord.TextInputStyle.short,
         }
@@ -87,6 +88,7 @@ def get_create_model_files(select: str, is_custom: bool) -> list:
                 "name": "color",
                 "label": "使用 Hex 色碼，填寫身分組的顏色！",
                 "placeholder": "#1A2B3C",
+                "max_length": 7,
                 "required": True,
                 "style": nextcord.TextInputStyle.short,
             }

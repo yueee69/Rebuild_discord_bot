@@ -117,7 +117,7 @@ class Item_pool_components:
 
     @staticmethod
     def result(prizes: list) -> BASIC_VIEW:
-        embed = nextcord.Embed(title="✨ 這波純賺不虧 ✨", color=Toolkit.randomcolor())
+        embed = nextcord.Embed(title="✨ 道具抽獎結果 ✨", color=Toolkit.randomcolor())
         embed.set_thumbnail(url="https://cdn.discordapp.com/emojis/747551295489179778.gif")
         for item in prizes:
             prize = getattr(item, "prize", item)
@@ -127,7 +127,7 @@ class Item_pool_components:
 class Result:
     @staticmethod
     def result(prizes: list) -> BASIC_VIEW:
-        embed = nextcord.Embed(title = "🔥你的手氣逆天了！", description = "以下是你抽取的獎品", color = Toolkit.randomcolor())
+        embed = nextcord.Embed(title = "🎉 抽獎結果", description = "以下是你抽取的獎品", color = Toolkit.randomcolor())
         embed.set_thumbnail(url="https://cdn.discordapp.com/emojis/747551295489179778.gif")
         for item in prizes:
             prize = getattr(item, "prize", item)

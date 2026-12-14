@@ -25,7 +25,9 @@ class GenericModal(Modal):
                 placeholder=field.get("placeholder", ""),
                 default_value=field.get("default", ""),
                 required=field.get("required", True),
-                style=field.get("style", TextInputStyle.short)
+                style=field.get("style", TextInputStyle.short),
+                max_length=field.get("max_length"),
+                min_length=field.get("min_length"),
             )
             self.add_item(text_input)
             key = field.get("name", field.get("label"))

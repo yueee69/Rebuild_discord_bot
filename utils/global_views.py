@@ -27,7 +27,7 @@ class UserCallback:
                 - content: 傳送的文字內容
         """
         embed = Embed(title="差一步就完成了！", colour=nextcord.Colour.orange())
-        embed.add_field(name="• 需要先註冊資料", value="請先使用 </用戶資訊:1461304749931630776> 完成設定後再試一次", inline=False)
+        embed.add_field(name="• 需要先註冊資料", value="請先使用 `/用戶資訊` 完成設定後再試一次", inline=False)
         #embed.set_thumbnail(url="https://cdn.discordapp.com/emojis/695989213799252018.webp")
 
         return embed, None, True, ""

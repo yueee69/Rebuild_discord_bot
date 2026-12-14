@@ -23,7 +23,7 @@ class Music(Cog_Extension):
     def cog_unload(self):
         self.service.close()
 
-    @nextcord.slash_command(name="加入語音", description="讓機器人加入你目前所在的語音房", guild_ids=constants.ENABLE_COMMAND_USE_GUILDS)
+    @nextcord.slash_command(name="加入語音", description="讓機器人加入你目前所在的語音頻道", guild_ids=constants.ENABLE_COMMAND_USE_GUILDS)
     @application_checks.guild_only()
     async def join_voice(self, interaction: Interaction):
         await interaction.response.defer(ephemeral=True)
@@ -34,7 +34,7 @@ class Music(Cog_Extension):
         channel = interaction.guild.get_channel(player.channel_id) if player.channel_id else None
         channel_name = channel.name if channel else "目前語音頻道"
         await interaction.followup.send(
-            **component_kwargs(message_components(f"✅ 成功加入 `{channel_name}` 語音房！"))
+            **component_kwargs(message_components(f"✅ 成功加入 `{channel_name}` 語音頻道！"))
         )
 
     @nextcord.slash_command(name="播放", description="透過連結播放或加入佇列", guild_ids=constants.ENABLE_COMMAND_USE_GUILDS)
@@ -42,7 +42,7 @@ class Music(Cog_Extension):
     async def play(
         self,
         interaction: Interaction,
-        link: str = SlashOption(name="連結", description="貼上 Youtube 或是 Spotify 歌曲連結", required=True),
+        link: str = SlashOption(name="連結", description="貼上 YouTube 或是 Spotify 歌曲連結", required=True),
     ):
         await interaction.response.defer()
         player = await self.service.connect_to_author_voice(interaction)
@@ -114,7 +114,7 @@ class Music(Cog_Extension):
 
         await self.set_volume(interaction, value)
 
-    @nextcord.slash_command(name="離開語音", description="停止播放並離開語音房", guild_ids=constants.ENABLE_COMMAND_USE_GUILDS)
+    @nextcord.slash_command(name="離開語音", description="停止播放並離開語音頻道", guild_ids=constants.ENABLE_COMMAND_USE_GUILDS)
     @application_checks.guild_only()
     async def leave_voice(self, interaction: Interaction):
         if not await self.service.ensure_same_voice(interaction):
@@ -122,17 +122,17 @@ class Music(Cog_Extension):
 
         player = self.service.get_player(interaction)
         if not player:
-            await interaction.response.send_message(**component_kwargs(message_components("我目前不在語音房。")))
+            await interaction.response.send_message(**component_kwargs(message_components("我目前不在語音頻道。")))
             return
 
         await self.service.stop_and_clear(interaction.guild, player)
-        await interaction.response.send_message(**component_kwargs(message_components("✅ 已停止播放並離開語音房。")))
+        await interaction.response.send_message(**component_kwargs(message_components("✅ 已停止播放並離開語音頻道。")))
         await self.refresh_panel(interaction.guild)
 
     async def toggle_pause(self, interaction: Interaction):
         player = self.service.get_player(interaction)
         if not player:
-            await interaction.response.send_message(**component_kwargs(message_components("我目前不在語音房。")))
+            await interaction.response.send_message(**component_kwargs(message_components("我目前不在語音頻道。")))
             return
 
         await player.set_pause(not player.paused)
@@ -150,7 +150,7 @@ class Music(Cog_Extension):
     async def skip(self, interaction: Interaction):
         player = self.service.get_player(interaction)
         if not player:
-            await interaction.response.send_message(**component_kwargs(message_components("我目前不在語音房。")))
+            await interaction.response.send_message(**component_kwargs(message_components("我目前不在語音頻道。")))
             return
 
         state = self.service.get_state(interaction.guild.id)
@@ -190,7 +190,7 @@ class Music(Cog_Extension):
                 MusicPanelPage(
                     self,
                     interaction.guild,
-                    content=f"✅ 成功把播放狀態改為 `{state.repeat_mode.value}`\n操作者：{interaction.user.display_name}",
+                    content=f"✅ 成功把播放模式改為 `{state.repeat_mode.value}`\n操作者：{interaction.user.display_name}",
                 ).get_components()
             )
         )
@@ -218,12 +218,12 @@ class Music(Cog_Extension):
     async def stop_and_disconnect(self, interaction: Interaction):
         player = self.service.get_player(interaction)
         if not player:
-            await interaction.response.send_message(**component_kwargs(message_components("我目前不在語音房。")))
+            await interaction.response.send_message(**component_kwargs(message_components("我目前不在語音頻道。")))
             return
 
         await self.service.stop_and_clear(interaction.guild, player)
         await interaction.response.edit_message(
-            **edit_kwargs(MusicPanelPage(self, interaction.guild, content="✅ 已停止播放並離開語音房。").get_components())
+            **edit_kwargs(MusicPanelPage(self, interaction.guild, content="✅ 已停止播放並離開語音頻道。").get_components())
         )
 
     async def show_node_info(self, interaction: Interaction):
@@ -255,7 +255,7 @@ class Music(Cog_Extension):
 
         player = self.service.get_player(interaction)
         if not player:
-            await interaction.response.send_message(**component_kwargs(message_components("我目前不在語音房。")))
+            await interaction.response.send_message(**component_kwargs(message_components("我目前不在語音頻道。")))
             return
 
         state = self.service.get_state(interaction.guild.id)

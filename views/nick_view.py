@@ -13,12 +13,13 @@ class Create:
 
     def get_components(self) -> BASIC_VIEW:
         return GenericModal(
-            title = '輸入要修改的名稱 (:3[__]4',
+            title = '輸入要修改的名稱',
             input_fields = [
                 {
                     "name": "name",
                     "label": "暱稱",
-                    "placeholder": "填寫要修改的名稱",
+                    "placeholder": "填寫要修改的名稱（最多 32 字）",
+                    "max_length": 32,
                     "required": True,
                     "style": nextcord.TextInputStyle.short
                 }

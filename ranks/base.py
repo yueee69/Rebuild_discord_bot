@@ -31,10 +31,12 @@ class BaseRanking():
 
     def get_user_data_dict(self):
         """動態獲取 Manager 內的數據字典"""
+        # 優先用慣例命名的資料表（UserDatas / AirDatas / ItemDatas…），不再依賴字母順序亂猜
         for attr_name in dir(self.manager):
-            attr_value = getattr(self.manager, attr_name, None)
-            if isinstance(attr_value, dict):  # 找到 dict 就返回
-                return attr_value
+            if attr_name.endswith("Datas"):
+                value = getattr(self.manager, attr_name, None)
+                if isinstance(value, dict):
+                    return value
         return {}  # 如果 Manager 內沒有 dict，返回空字典
 
     def get_components(self):
@@ -49,12 +51,13 @@ class BaseRanking():
         return BASIC_VIEW.views(embed=embed)
 
     def file_list(self) -> BASIC_VIEW:
-        top_users = [
+        ranked = [
             (user_id, data) for user_id, data in self.data_list
             if self.interaction.guild.get_member(int(user_id))
-        ][:self.MAX_DISPLAY]
-        
-        user_rank = self.get_user_rank(top_users, self.interaction.user.id)
+        ]
+        top_users = ranked[:self.MAX_DISPLAY]
+
+        user_rank = self.get_user_rank(ranked, self.interaction.user.id)  # 用完整名單算名次，不只看前幾名
 
         embed = nextcord.Embed(
             title = f"{self.title}排行榜",

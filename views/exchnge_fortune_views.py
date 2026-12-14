@@ -34,13 +34,13 @@ class Create:
         price = fortune * constants.FORTUNE_COIN_PRICE
 
         if user.coin < price:
-            embed = nextcord.Embed(title="捕捉到了一個小錯誤~")
+            embed = nextcord.Embed(title="噢噢...需要的操作暫時無法完成")
             embed.add_field(name=f'• 鮭魚幣不足(缺少{ price - user.coin }鮭魚幣)', value='',inline=False)
             embed.set_thumbnail(url="https://cdn.discordapp.com/emojis/695989213799252018.webp")
             embed.color = nextcord.Colour.red()
         
         elif fortune < 1:
-            embed = nextcord.Embed(title="捕捉到了一個小錯誤~")
+            embed = nextcord.Embed(title="噢噢...需要的操作暫時無法完成")
             embed.add_field(name="• 兌換的陽壽不能小於1", value='',inline=False)
             embed.set_thumbnail(url="https://cdn.discordapp.com/emojis/695989213799252018.webp")
             embed.color = nextcord.Colour.red()
