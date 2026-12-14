@@ -23,6 +23,24 @@ class Discord_Event(commands.Cog):
     @commands.Cog.listener()
     async def on_ready(self):
         print("Bot is online.")
+        if not getattr(self, "_stale_commands_cleaned", False):
+            self._stale_commands_cleaned = True
+            await self.cleanup_stale_guild_commands()
+
+    async def cleanup_stale_guild_commands(self):
+        """把不在 ENABLE_COMMAND_USE_GUILDS 內的伺服器上殘留的舊指令刪掉。
+
+        nextcord 只會同步「有指令指向的伺服器」；某個伺服器被移出名單後就沒人會去清它，
+        舊指令會一直留在那邊。這裡對這些伺服器補做一次同步（只刪除、不新增）。
+        """
+        allowed = set(constants.ENABLE_COMMAND_USE_GUILDS) | set(constants.GAME_COMMAND_GUILDS)
+        for guild in list(self.bot.guilds):
+            if guild.id in allowed:
+                continue
+            try:
+                await self.bot.sync_application_commands(guild_id=guild.id, register_new=False)
+            except Exception as exc:
+                print(f"(commands) cleanup stale commands failed for guild {guild.id}: {exc}")
 
     @commands.Cog.listener()
     async def on_message(self, message):

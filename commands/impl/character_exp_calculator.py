@@ -14,7 +14,7 @@ class CharacterExpCalculator(Cog_Extension):
     @nextcord.slash_command(
         name="角色經驗計算機",
         description="計算角色升級所需的主線任務與日記方案花費",
-        guild_ids=constants.GAME_COMMAND_GUILDS,
+        guild_ids=constants.ENABLE_COMMAND_USE_GUILDS,
     )
     @application_checks.guild_only()
     async def character_exp_calculator(self, interaction: Interaction):
