@@ -70,5 +70,49 @@ class ServiceLogicTests(unittest.TestCase):
         self.assertEqual(sorted(state.queue), list(range(20)))
 
 
+class FavoriteManagerTests(unittest.TestCase):
+    def setUp(self):
+        import uuid
+        from managers.favorite_song_manager import FavoriteSongManager
+        self.name = f"_test_{uuid.uuid4().hex}.db"
+        self.mgr = type("F", (FavoriteSongManager,), {"DB_NAME": self.name})()
+
+    def tearDown(self):
+        import os
+        from pathlib import Path
+        self.mgr.close()
+        base = Path(__file__).resolve().parent.parent / "database" / self.name
+        for suffix in ("", "-wal", "-shm"):
+            try:
+                os.remove(f"{base}{suffix}")
+            except FileNotFoundError:
+                pass
+
+    def test_add_remove_list(self):
+        self.assertTrue(self.mgr.add(1, "u1", title="A"))
+        self.assertFalse(self.mgr.add(1, "u1", title="A"))
+        self.assertTrue(self.mgr.add(1, "u2", title="B"))
+        self.assertTrue(self.mgr.add(2, "u1", title="A"))
+        self.assertTrue(self.mgr.is_favorite(1, "u1"))
+        self.assertEqual(self.mgr.count(1), 2)
+        self.assertEqual({s.uri for s in self.mgr.list_songs(1)}, {"u1", "u2"})
+        self.assertTrue(self.mgr.remove(1, "u1"))
+        self.assertFalse(self.mgr.remove(1, "u1"))
+        self.assertFalse(self.mgr.is_favorite(1, "u1"))
+        self.assertTrue(self.mgr.is_favorite(2, "u1"))
+
+
+class TruncateLabelTests(unittest.TestCase):
+    def test_icon_kept_whole(self):
+        from views.music_views import truncate_track_label
+        track = SimpleNamespace(title="x" * 100, source_name="youtube", uri="https://youtu.be/a")
+        music = SimpleNamespace(bot=None)
+        text = truncate_track_label(music, track, 40)
+        icon = MusicService.track_source_icon(track, None)
+        self.assertTrue(text.startswith(icon + " "))
+        self.assertEqual(len(text), len(icon) + 1 + 40)
+        self.assertTrue(text.endswith("…"))
+
+
 if __name__ == "__main__":
     unittest.main()

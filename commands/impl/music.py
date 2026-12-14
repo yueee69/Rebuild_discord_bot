@@ -5,11 +5,11 @@ from nextcord.ext import application_checks, commands
 from core import constants
 from features.music.music_service import MusicService, QueuedTrack, RepeatMode
 from commands.base_command import Cog_Extension
+from managers.favorite_song_manager import FavoriteSongManager
 from views.music_views import (
     MusicControlView,
     MusicPanelPage,
     MusicQueuePage,
-    PanelClearConfirmView,
     component_kwargs,
     edit_kwargs,
     message_components,
@@ -21,6 +21,7 @@ class Music(Cog_Extension):
         super().__init__(bot)
         self.service = MusicService(bot)
         self.service.panel_refresh_callback = self.refresh_panel
+        self.favorites = FavoriteSongManager()
 
     def cog_unload(self):
         self.service.close()
@@ -263,17 +264,33 @@ class Music(Cog_Extension):
             )
         )
 
-    async def confirm_clear_queue(self, interaction: Interaction):
+    async def toggle_favorite(self, interaction: Interaction):
         state = self.service.get_state(interaction.guild.id)
-        if not state.queue:
-            await interaction.response.send_message(**component_kwargs(message_components("目前佇列是空的。")))
+        if not state.current:
+            await interaction.response.send_message(**component_kwargs(message_components("目前沒有正在播放的歌曲。")))
             return
 
-        await interaction.response.send_message(
-            f"確定要清空佇列嗎？共 {len(state.queue)} 首歌。",
-            view=PanelClearConfirmView(self, interaction.guild.id),
-            ephemeral=True,
-        )
+        track = state.current.track
+        uri = getattr(track, "uri", None) or getattr(track, "identifier", None)
+        if not uri:
+            await interaction.response.send_message(**component_kwargs(message_components("這首歌沒有可記錄的連結，無法加入最愛。")))
+            return
+
+        user_id = interaction.user.id
+        title = getattr(track, "title", "未知歌曲")
+        if self.favorites.remove(user_id, uri):
+            message = f"💔 已從你的最愛移除：{title}"
+        else:
+            self.favorites.add(
+                user_id,
+                uri,
+                title=title,
+                author=getattr(track, "author", "") or "",
+                source=str(getattr(track, "source_name", "") or ""),
+                duration_ms=getattr(track, "duration", 0) or 0,
+            )
+            message = f"❤️ 已加入你的最愛：{title}"
+        await interaction.response.send_message(**component_kwargs(message_components(message)))
 
     async def toggle_repeat(self, interaction: Interaction):
         state = self.service.get_state(interaction.guild.id)

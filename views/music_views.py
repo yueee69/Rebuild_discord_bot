@@ -154,7 +154,7 @@ class MusicPanelPage:
             return "目前沒有排隊歌曲。"
 
         lines = [
-            f"{idx}. {truncate_track_label(self.music, item.track, 80)}"
+            f"{idx}. {truncate_track_label(self.music, item.track, 40)}"
             for idx, item in enumerate(self.state.queue[:5], start=1)
         ]
         if len(self.state.queue) > 5:
@@ -198,7 +198,7 @@ class MusicQueuePage:
         lines = []
         hidden = 0
         for idx, item in enumerate(page_items, start=1):
-            title = truncate_track_label(self.music, item.track, 72)
+            title = truncate_track_label(self.music, item.track, 60)
             line = f"{start + idx}. {title} | {item.requester_name}"
             next_value = "\n".join([*lines, line])
             if len(next_value) > 1000:
@@ -218,8 +218,12 @@ def message_components(content: str, ephemeral: bool = True, clear_view: bool = 
 
 
 def truncate_track_label(music, track, limit: int) -> str:
-    text = MusicService.track_label(track, music.bot)
-    return text if len(text) <= limit else text[:limit - 1] + "…"
+    """只截斷歌名；平台圖示/標籤（可能是很長的自訂 emoji 代碼）保持完整，避免被切壞。"""
+    icon = MusicService.track_source_icon(track, music.bot)
+    title = str(getattr(track, "title", "未知歌曲"))
+    if len(title) > limit:
+        title = title[:limit - 1] + "…"
+    return f"{icon} {title}"
 
 
 # 控制面板按鈕文字（emoji + 短文字）。暫停鍵會依播放狀態切換文字。
@@ -238,7 +242,7 @@ GLYPHS = {
     "queue": "📋 佇列",
     "history": "📜 歷史",
     "node": "🌐 節點",
-    "clear": "🗑️ 清空",
+    "favorite": "❤️ 最愛",
     "stop": "⏹️ 停止",
 }
 
@@ -253,7 +257,7 @@ class MusicControlView(nextcord.ui.View):
     排列：
       第 1 排  快退10秒  上一首  暫停/繼續  下一首  快轉10秒
       第 2 排  音量減  播放模式  輸入音量  打亂佇列  音量加
-      第 3 排  佇列  歷史  節點  清空佇列  停止
+      第 3 排  佇列  歷史  節點  最愛  停止
     """
 
     def __init__(self, music, guild_id: int | None, has_current: bool = True, paused: bool = False):
@@ -337,9 +341,9 @@ class MusicControlView(nextcord.ui.View):
     async def node_info(self, button: nextcord.ui.Button, interaction: Interaction):
         await self.music.show_node_info(interaction)
 
-    @nextcord.ui.button(label=GLYPHS["clear"], style=nextcord.ButtonStyle.secondary, custom_id="music_panel_clear", row=2)
-    async def clear_queue(self, button: nextcord.ui.Button, interaction: Interaction):
-        await self.music.confirm_clear_queue(interaction)
+    @nextcord.ui.button(label=GLYPHS["favorite"], style=nextcord.ButtonStyle.secondary, custom_id="music_favorite", row=2)
+    async def favorite(self, button: nextcord.ui.Button, interaction: Interaction):
+        await self.music.toggle_favorite(interaction)
 
     @nextcord.ui.button(label=GLYPHS["stop"], style=nextcord.ButtonStyle.secondary, custom_id="music_stop", row=2)
     async def stop(self, button: nextcord.ui.Button, interaction: Interaction):
@@ -348,7 +352,7 @@ class MusicControlView(nextcord.ui.View):
     BUTTON_ORDER = (
         "music_rewind", "music_prev", "music_toggle_pause", "music_skip", "music_forward",
         "music_vol_down", "music_repeat", "music_volume", "music_shuffle", "music_vol_up",
-        "music_queue", "music_history", "music_node_info", "music_panel_clear", "music_stop",
+        "music_queue", "music_history", "music_node_info", "music_favorite", "music_stop",
     )
 
     def _sort_buttons(self):
@@ -363,30 +367,6 @@ class MusicControlView(nextcord.ui.View):
         for item in list(self.children):
             if getattr(item, "custom_id", None) != "music_node_info":
                 self.remove_item(item)
-
-
-class PanelClearConfirmView(nextcord.ui.View):
-    """面板上的「清空佇列」二次確認（獨立的私人訊息）。"""
-
-    def __init__(self, music, guild_id: int):
-        super().__init__(timeout=60)
-        self.music = music
-        self.guild_id = guild_id
-
-    async def interaction_check(self, interaction: Interaction) -> bool:
-        if interaction.guild and interaction.guild.id == self.guild_id:
-            return await self.music.service.ensure_same_voice(interaction)
-        return False
-
-    @nextcord.ui.button(label="確定清空", style=nextcord.ButtonStyle.danger)
-    async def confirm(self, button: nextcord.ui.Button, interaction: Interaction):
-        count = self.music.service.clear_queue(self.guild_id)
-        await self.music.refresh_panel(interaction.guild)
-        await interaction.response.edit_message(content=f"✅ 已清空佇列，共移除 {count} 首歌。", view=None)
-
-    @nextcord.ui.button(label="取消", style=nextcord.ButtonStyle.secondary)
-    async def cancel(self, button: nextcord.ui.Button, interaction: Interaction):
-        await interaction.response.edit_message(content="已取消，佇列沒有變動。", view=None)
 
 
 class VolumeModal(nextcord.ui.Modal):
