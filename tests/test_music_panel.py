@@ -148,6 +148,32 @@ class QueueCapAndIdleTests(unittest.TestCase):
         self.assertIsNone(state.idle_since)
 
 
+class DeleteOldPanelTests(unittest.IsolatedAsyncioTestCase):
+    async def test_deletes_and_clears(self):
+        from unittest.mock import AsyncMock
+
+        from commands.impl.music import Music
+
+        state = GuildMusicState()
+        state.panel_message = SimpleNamespace(delete=AsyncMock())
+        old = state.panel_message
+        await Music.delete_old_panel(state)
+        old.delete.assert_awaited_once()
+        self.assertIsNone(state.panel_message)
+
+    async def test_delete_failure_is_ignored(self):
+        import nextcord
+        from unittest.mock import AsyncMock, MagicMock
+
+        from commands.impl.music import Music
+
+        state = GuildMusicState()
+        state.panel_message = SimpleNamespace(delete=AsyncMock(side_effect=nextcord.NotFound(MagicMock(status=404), "x")))
+        await Music.delete_old_panel(state)
+        self.assertIsNone(state.panel_message)
+        await Music.delete_old_panel(state)  # 沒有舊面板也不會出錯
+
+
 class FavoriteViewTests(unittest.IsolatedAsyncioTestCase):
     async def test_page_components(self):
         from managers.favorite_song_manager import FavoriteSong

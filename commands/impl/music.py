@@ -154,6 +154,7 @@ class Music(Cog_Extension):
         first_track = queued_tracks.pop(0)
         state.queue.extend(queued_tracks)
         await self.service.start_track(interaction.guild, player, first_track)
+        await self.delete_old_panel(state)
         state.panel_message = await interaction.channel.send(
             **edit_kwargs(
                 MusicPanelPage(
@@ -175,6 +176,7 @@ class Music(Cog_Extension):
         if state.current and not await self.service.ensure_same_voice(interaction):
             return
 
+        await self.delete_old_panel(state)
         state.panel_message = await interaction.channel.send(
             **edit_kwargs(MusicPanelPage(self, interaction.guild).get_components())
         )
@@ -452,6 +454,18 @@ class Music(Cog_Extension):
 
         if not edit_panel:
             await self.refresh_panel(interaction.guild)
+
+    @staticmethod
+    async def delete_old_panel(state):
+        """建立新面板前先刪掉舊的，避免頻道裡留著一堆失效／重複的面板。"""
+        old = state.panel_message
+        state.panel_message = None
+        if not old:
+            return
+        try:
+            await old.delete()
+        except (nextcord.NotFound, nextcord.Forbidden, nextcord.HTTPException):
+            pass  # 已經被刪掉或沒權限刪，不影響建立新面板
 
     async def refresh_panel(self, guild: nextcord.Guild):
         state = self.service.get_state(guild.id)
