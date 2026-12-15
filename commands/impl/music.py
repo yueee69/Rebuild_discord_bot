@@ -1,9 +1,18 @@
 import nextcord
 from nextcord import Interaction, SlashOption
-from nextcord.ext import application_checks, commands
+import time
+
+from nextcord.ext import application_checks, commands, tasks
 
 from core import constants
-from features.music.music_service import MusicService, QueuedTrack, RepeatMode
+from features.music.music_service import (
+    ALONE_LEAVE_SECONDS,
+    IDLE_LEAVE_SECONDS,
+    MAX_QUEUE_SIZE,
+    MusicService,
+    QueuedTrack,
+    RepeatMode,
+)
 from commands.base_command import Cog_Extension
 from managers.favorite_song_manager import FavoriteSongManager
 from views.favorite_views import FavoritePage
@@ -25,7 +34,43 @@ class Music(Cog_Extension):
         self.favorites = FavoriteSongManager()
 
     def cog_unload(self):
+        self.idle_watch.cancel()
         self.service.close()
+
+    @tasks.loop(seconds=30)
+    async def idle_watch(self):
+        """沒人聽（頻道只剩機器人）或沒歌可播太久時自動離開，省節點資源。"""
+        client = self.service.client
+        if not client:
+            return
+        now = time.monotonic()
+        for guild in list(self.bot.guilds):
+            player = client.player_manager.get(guild.id)
+            state = self.service.get_state(guild.id)
+            channel = guild.get_channel(player.channel_id) if player and player.channel_id else None
+            if not player or not channel:
+                state.alone_since = state.idle_since = None
+                continue
+
+            humans = sum(1 for member in channel.members if not member.bot)
+            reason = self.service.evaluate_idle(state, bool(state.current), humans, now)
+            if not reason:
+                continue
+
+            state.alone_since = state.idle_since = None
+            notice_channel = state.panel_message.channel if state.panel_message else None
+            try:
+                await self.service.stop_and_clear(guild, player)
+                await self.refresh_panel(guild)
+                if notice_channel:
+                    text = (
+                        f"ℹ️ 語音頻道已經沒人超過 {ALONE_LEAVE_SECONDS // 60} 分鐘，我先離開了。"
+                        if reason == "alone"
+                        else f"ℹ️ 閒置超過 {IDLE_LEAVE_SECONDS // 60} 分鐘沒有歌曲可播，我先離開了。"
+                    )
+                    await notice_channel.send(text)
+            except Exception as exc:
+                print(f"(music) auto leave failed for guild {guild.id}: {exc}")
 
     @commands.Cog.listener()
     async def on_ready(self):
@@ -33,6 +78,8 @@ class Music(Cog_Extension):
         if not getattr(self, "_panel_view_registered", False):
             self.bot.add_view(MusicControlView(self, None))
             self._panel_view_registered = True
+            if not self.idle_watch.is_running():
+                self.idle_watch.start()
 
     @nextcord.slash_command(name="加入語音", description="讓機器人加入你目前所在的語音頻道")
     @application_checks.guild_only()
@@ -66,7 +113,7 @@ class Music(Cog_Extension):
         )
 
     async def play_link(self, interaction: Interaction, link: str):
-        """/播放 與最愛清單共用：呼叫前必須已經 defer。"""
+        """/點歌 與最愛清單共用：呼叫前必須已經 defer。"""
         player = await self.service.connect_to_author_voice(interaction)
         if not player:
             return
@@ -86,16 +133,24 @@ class Music(Cog_Extension):
         ]
 
         if state.current and player.current:
+            queued_tracks, dropped = self.service.trim_for_queue(state, queued_tracks)
+            if not queued_tracks:
+                await interaction.followup.send(
+                    **component_kwargs(message_components(f"❌ 佇列已滿（上限 {MAX_QUEUE_SIZE} 首），請先等歌播完或移除一些。"))
+                )
+                return
             state.queue.extend(queued_tracks)
-            await interaction.followup.send(
-                **component_kwargs(message_components(self.build_add_tracks_message(queued_tracks, playlist_name), ephemeral=False))
-            )
+            message = self.build_add_tracks_message(queued_tracks, playlist_name)
+            if dropped:
+                message += f"\nℹ️ 佇列上限 {MAX_QUEUE_SIZE} 首，有 {dropped} 首沒有加入。"
+            await interaction.followup.send(**component_kwargs(message_components(message, ephemeral=False)))
             await self.refresh_panel(interaction.guild)
             return
 
         if state.current and not player.current:
             state.current = None
 
+        queued_tracks, dropped = self.service.trim_for_queue(state, queued_tracks, extra_slots=1)
         first_track = queued_tracks.pop(0)
         state.queue.extend(queued_tracks)
         await self.service.start_track(interaction.guild, player, first_track)
@@ -104,7 +159,8 @@ class Music(Cog_Extension):
                 MusicPanelPage(
                     self,
                     interaction.guild,
-                    content=self.build_start_tracks_message(first_track, queued_tracks, playlist_name),
+                    content=self.build_start_tracks_message(first_track, queued_tracks, playlist_name)
+                    + (f"\nℹ️ 佇列上限 {MAX_QUEUE_SIZE} 首，有 {dropped} 首沒有加入。" if dropped else ""),
                 ).get_components()
             )
         )
@@ -144,7 +200,7 @@ class Music(Cog_Extension):
 
         player = self.service.get_player(interaction)
         if not player:
-            await interaction.response.send_message(**component_kwargs(message_components("我目前不在語音頻道。")))
+            await interaction.response.send_message(**component_kwargs(message_components("❌ 我目前不在語音頻道。")))
             return
 
         await self.service.stop_and_clear(interaction.guild, player)
@@ -154,7 +210,7 @@ class Music(Cog_Extension):
     async def toggle_pause(self, interaction: Interaction):
         player = self.service.get_player(interaction)
         if not player:
-            await interaction.response.send_message(**component_kwargs(message_components("我目前不在語音頻道。")))
+            await interaction.response.send_message(**component_kwargs(message_components("❌ 我目前不在語音頻道。")))
             return
 
         await player.set_pause(not player.paused)
@@ -172,7 +228,7 @@ class Music(Cog_Extension):
     async def skip(self, interaction: Interaction):
         player = self.service.get_player(interaction)
         if not player:
-            await interaction.response.send_message(**component_kwargs(message_components("我目前不在語音頻道。")))
+            await interaction.response.send_message(**component_kwargs(message_components("❌ 我目前不在語音頻道。")))
             return
 
         state = self.service.get_state(interaction.guild.id)
@@ -189,7 +245,7 @@ class Music(Cog_Extension):
             return
 
         if not state.queue:
-            await interaction.response.send_message(**component_kwargs(message_components("目前佇列沒有下一首，音樂會繼續播放。")))
+            await interaction.response.send_message(**component_kwargs(message_components("ℹ️ 目前佇列沒有下一首，音樂會繼續播放。")))
             await self.refresh_panel(interaction.guild)
             return
 
@@ -208,12 +264,12 @@ class Music(Cog_Extension):
     async def previous(self, interaction: Interaction):
         player = self.service.get_player(interaction)
         if not player:
-            await interaction.response.send_message(**component_kwargs(message_components("我目前不在語音頻道。")))
+            await interaction.response.send_message(**component_kwargs(message_components("❌ 我目前不在語音頻道。")))
             return
 
         state = self.service.get_state(interaction.guild.id)
         if not state.current:
-            await interaction.response.send_message(**component_kwargs(message_components("目前沒有正在播放的歌曲。")))
+            await interaction.response.send_message(**component_kwargs(message_components("❌ 目前沒有正在播放的歌曲。")))
             return
 
         # 播超過 5 秒或沒有歷史：重頭播放目前這首
@@ -236,10 +292,10 @@ class Music(Cog_Extension):
         player = self.service.get_player(interaction)
         track = player.current if player else None
         if not track:
-            await interaction.response.send_message(**component_kwargs(message_components("目前沒有正在播放的歌曲。")))
+            await interaction.response.send_message(**component_kwargs(message_components("❌ 目前沒有正在播放的歌曲。")))
             return
         if getattr(track, "stream", False) or not getattr(track, "is_seekable", True):
-            await interaction.response.send_message(**component_kwargs(message_components("直播或不支援跳轉的歌曲無法快轉。")))
+            await interaction.response.send_message(**component_kwargs(message_components("❌ 直播或不支援跳轉的歌曲無法快轉。")))
             return
 
         target = MusicService.clamp_seek(player.position or 0, delta_ms, track.duration)
@@ -262,7 +318,7 @@ class Music(Cog_Extension):
     async def shuffle_queue(self, interaction: Interaction):
         state = self.service.get_state(interaction.guild.id)
         if len(state.queue) < 2:
-            await interaction.response.send_message(**component_kwargs(message_components("佇列少於 2 首，不需要打亂。")))
+            await interaction.response.send_message(**component_kwargs(message_components("ℹ️ 佇列少於 2 首，不需要打亂。")))
             return
 
         count = self.service.shuffle_queue(interaction.guild.id)
@@ -279,13 +335,13 @@ class Music(Cog_Extension):
     async def toggle_favorite(self, interaction: Interaction):
         state = self.service.get_state(interaction.guild.id)
         if not state.current:
-            await interaction.response.send_message(**component_kwargs(message_components("目前沒有正在播放的歌曲。")))
+            await interaction.response.send_message(**component_kwargs(message_components("❌ 目前沒有正在播放的歌曲。")))
             return
 
         track = state.current.track
         uri = getattr(track, "uri", None) or getattr(track, "identifier", None)
         if not uri:
-            await interaction.response.send_message(**component_kwargs(message_components("這首歌沒有可記錄的連結，無法加入最愛。")))
+            await interaction.response.send_message(**component_kwargs(message_components("❌ 這首歌沒有可記錄的連結，無法加入最愛。")))
             return
 
         user_id = interaction.user.id
@@ -320,7 +376,7 @@ class Music(Cog_Extension):
     async def show_queue(self, interaction: Interaction):
         state = self.service.get_state(interaction.guild.id)
         if not state.queue:
-            await interaction.response.send_message(**component_kwargs(message_components("目前佇列是空的。")))
+            await interaction.response.send_message(**component_kwargs(message_components("ℹ️ 目前佇列是空的。")))
             return
 
         await interaction.response.send_message(**component_kwargs(MusicQueuePage(self, interaction.guild, 0).get_components()))
@@ -328,7 +384,7 @@ class Music(Cog_Extension):
     async def show_history(self, interaction: Interaction):
         state = self.service.get_state(interaction.guild.id)
         if not state.history:
-            await interaction.response.send_message(**component_kwargs(message_components("目前還沒有播放歷史。")))
+            await interaction.response.send_message(**component_kwargs(message_components("ℹ️ 目前還沒有播放歷史。")))
             return
 
         lines = [
@@ -340,7 +396,7 @@ class Music(Cog_Extension):
     async def stop_and_disconnect(self, interaction: Interaction):
         player = self.service.get_player(interaction)
         if not player:
-            await interaction.response.send_message(**component_kwargs(message_components("我目前不在語音頻道。")))
+            await interaction.response.send_message(**component_kwargs(message_components("❌ 我目前不在語音頻道。")))
             return
 
         await self.service.stop_and_clear(interaction.guild, player)
@@ -372,12 +428,12 @@ class Music(Cog_Extension):
 
     async def set_volume(self, interaction: Interaction, value: int, edit_panel: bool = False):
         if value < 0 or value > 100:
-            await interaction.response.send_message(**component_kwargs(message_components("請輸入 0 到 100 的整數。")))
+            await interaction.response.send_message(**component_kwargs(message_components("❌ 請輸入 0 到 100 的整數。")))
             return
 
         player = self.service.get_player(interaction)
         if not player:
-            await interaction.response.send_message(**component_kwargs(message_components("我目前不在語音頻道。")))
+            await interaction.response.send_message(**component_kwargs(message_components("❌ 我目前不在語音頻道。")))
             return
 
         state = self.service.get_state(interaction.guild.id)

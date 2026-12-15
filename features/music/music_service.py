@@ -36,10 +36,15 @@ class GuildMusicState:
     repeat_mode: RepeatMode = RepeatMode.NORMAL
     volume: int = 50
     panel_message: Optional[nextcord.Message] = None
+    alone_since: Optional[float] = None   # 頻道裡只剩機器人的起算時間
+    idle_since: Optional[float] = None    # 沒有歌可播的起算時間
 
 
 PanelRefreshCallback = Callable[[nextcord.Guild], Awaitable[None]]
 LAVALINK_VOLUME_DIVISOR = 2
+MAX_QUEUE_SIZE = 500            # 單一伺服器佇列上限
+ALONE_LEAVE_SECONDS = 180       # 語音頻道沒人後多久自動離開
+IDLE_LEAVE_SECONDS = 300        # 沒有歌可播後多久自動離開
 MAX_ACTIVE_NODES = 3            # 同時維持幾個健康節點（多一個就多一份備援）
 NODE_MAINTAIN_INTERVAL = 300    # 背景檢查/補節點的間隔（秒）
 
@@ -308,7 +313,7 @@ class MusicService:
 
         voice = getattr(interaction.user, "voice", None)
         if not voice or not voice.channel:
-            await interaction.followup.send("請先加入一個語音頻道。", ephemeral=True)
+            await interaction.followup.send("❌ 請先加入一個語音頻道。", ephemeral=True)
             return None
 
         player = self.client.player_manager.create(interaction.guild.id, cls=ManualQueuePlayer)
@@ -320,7 +325,7 @@ class MusicService:
             await asyncio.sleep(0.5)
 
         if voice_client and not isinstance(voice_client, LavalinkVoiceClient):
-            await interaction.followup.send("目前語音連線不是 Lavalink 播放器，請先讓機器人離開後再試。", ephemeral=True)
+            await interaction.followup.send("❌ 目前語音連線不是 Lavalink 播放器，請先讓機器人離開後再試。", ephemeral=True)
             return None
 
         if voice_client and voice_client.channel.id != voice.channel.id:
@@ -331,7 +336,7 @@ class MusicService:
             try:
                 await voice.channel.connect(cls=LavalinkVoiceClient)
             except (asyncio.TimeoutError, nextcord.ClientException, nextcord.HTTPException) as exc:
-                await interaction.followup.send(f"加入語音頻道失敗：`{exc}`", ephemeral=True)
+                await interaction.followup.send(f"❌ 加入語音頻道失敗：`{exc}`", ephemeral=True)
                 return None
 
         return player
@@ -350,25 +355,25 @@ class MusicService:
 
         print(f"(music) no node for request: {self.node_error}")
         await interaction.followup.send(
-            "目前找不到可用的音樂節點（公開節點偶爾會集體下線），請過幾分鐘再試。", ephemeral=True
+            "❌ 目前找不到可用的音樂節點（公開節點偶爾會集體下線），請過幾分鐘再試。", ephemeral=True
         )
         return False
 
     async def ensure_same_voice(self, interaction: Interaction) -> bool:
         player = self.get_player(interaction)
         if not player or not player.channel_id:
-            await self.send_interaction_error(interaction, "機器人目前不在語音頻道。")
+            await self.send_interaction_error(interaction, "❌ 機器人目前不在語音頻道。")
             return False
 
         user_voice = getattr(interaction.user, "voice", None)
         if not user_voice or not user_voice.channel:
-            await self.send_interaction_error(interaction, "請先加入機器人所在的語音頻道。")
+            await self.send_interaction_error(interaction, "❌ 請先加入機器人所在的語音頻道。")
             return False
 
         if user_voice.channel.id != player.channel_id:
             channel = interaction.guild.get_channel(player.channel_id)
             channel_name = channel.name if channel else str(player.channel_id)
-            await self.send_interaction_error(interaction, f"請到 `{channel_name}` 語音頻道後再操作。")
+            await self.send_interaction_error(interaction, f"❌ 請到 `{channel_name}` 語音頻道後再操作。")
             return False
 
         return True
@@ -398,16 +403,16 @@ class MusicService:
         try:
             result = await self._get_tracks_with_retry(player, link)
         except Exception as exc:
-            await interaction.followup.send(f"查詢歌曲失敗：`{exc}`", ephemeral=True)
+            await interaction.followup.send(f"❌ 查詢歌曲失敗：`{exc}`", ephemeral=True)
             return [], None
 
         if result.load_type == lavalink.LoadType.ERROR:
             error = result.error.message if result.error else "未知錯誤"
-            await interaction.followup.send(f"Lavalink 載入歌曲失敗：`{error}`", ephemeral=True)
+            await interaction.followup.send(f"❌ Lavalink 載入歌曲失敗：`{error}`", ephemeral=True)
             return [], None
 
         if result.load_type == lavalink.LoadType.EMPTY or not result.tracks:
-            await interaction.followup.send("找不到可播放的歌曲。", ephemeral=True)
+            await interaction.followup.send("❌ 找不到可播放的歌曲。", ephemeral=True)
             return [], None
 
         if result.load_type == lavalink.LoadType.PLAYLIST:
@@ -539,6 +544,23 @@ class MusicService:
             await guild.change_voice_state(channel=None)
         if self.client:
             await self.client.player_manager.destroy(player.guild_id)
+
+    @staticmethod
+    def trim_for_queue(state: GuildMusicState, tracks: list, extra_slots: int = 0) -> tuple[list, int]:
+        """依佇列上限裁切要加入的歌；extra_slots 是「不佔佇列、直接播放」的那一首。回傳 (保留的歌, 被丟掉的數量)。"""
+        room = max(0, MAX_QUEUE_SIZE - len(state.queue)) + extra_slots
+        return tracks[:room], max(0, len(tracks) - room)
+
+    @staticmethod
+    def evaluate_idle(state: GuildMusicState, has_current: bool, humans: int, now: float) -> str | None:
+        """更新閒置計時並回傳該離開的原因（'alone' / 'idle'），不用離開則回傳 None。"""
+        state.alone_since = (state.alone_since or now) if humans == 0 else None
+        state.idle_since = (state.idle_since or now) if not has_current else None
+        if state.alone_since is not None and now - state.alone_since >= ALONE_LEAVE_SECONDS:
+            return "alone"
+        if state.idle_since is not None and now - state.idle_since >= IDLE_LEAVE_SECONDS:
+            return "idle"
+        return None
 
     def remove_queue_indexes(self, guild_id: int, indexes: list[int]) -> list[QueuedTrack]:
         state = self.get_state(guild_id)

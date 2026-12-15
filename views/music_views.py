@@ -3,7 +3,13 @@ import math
 import nextcord
 from nextcord import Interaction
 
-from features.music.music_service import GuildMusicState, MusicService, QueuedTrack
+from features.music.music_service import (
+    ALONE_LEAVE_SECONDS,
+    IDLE_LEAVE_SECONDS,
+    GuildMusicState,
+    MusicService,
+    QueuedTrack,
+)
 from .BASIC_VIEW import BASIC_VIEW
 
 
@@ -41,7 +47,7 @@ class MusicHelpPage:
         embed = nextcord.Embed(
             title="音樂機器人快速上手",
             description=(
-                "先進語音頻道，輸入 `/播放` 貼上連結就能開始。\n"
+                "先進語音頻道，輸入 `/點歌` 貼上連結就能開始。\n"
                 "YouTube、Spotify 單曲與歌單都會交給 Lavalink 解析，能不能播主要看目前節點支援。"
             ),
             color=nextcord.Colour.blurple(),
@@ -51,16 +57,17 @@ class MusicHelpPage:
             name="最快播放流程",
             value=(
                 "1. 你先加入一個語音頻道。\n"
-                "2. `/播放 連結` 貼上單曲或歌單連結。\n"
+                "2. `/點歌 連結` 貼上單曲或歌單連結。\n"
                 "3. 機器人會自動加入你的語音頻道，並建立控制面板。\n"
-                "4. 後續再用 `/播放` 會直接加入佇列。"
+                "4. 後續再用 `/點歌` 會直接加入佇列（上限 500 首）。"
             ),
             inline=False,
         )
         embed.add_field(
             name="常用指令",
             value=(
-                "`/播放` 加歌或播放歌單\n"
+                "`/點歌` 加歌或播放歌單\n"
+                "`/最愛歌曲` 管理你的最愛清單，並直接播放最愛的歌\n"
                 "`/加入語音` 只讓機器人先進語音頻道\n"
                 "`/音樂面板` 重新叫出目前播放控制板\n"
                 "`/音量` 直接設定 0-100 音量\n"
@@ -69,23 +76,32 @@ class MusicHelpPage:
             inline=False,
         )
         embed.add_field(
-            name="控制面板",
+            name="控制面板（共 15 顆）",
             value=(
-                "⏯️ 暫停 / 繼續\n"
-                "⏭️ 下一首\n"
-                "🔄 切換播放模式：普通播放、單曲循環、隨機播放\n"
-                "📋 打開佇列分頁\n"
-                "📜 查看歷史紀錄\n"
-                "📢 調整音量\n"
-                "⏹️ 停止並離開語音頻道"
+                "⏪ -10s / ⏩ +10s　快退、快轉 10 秒（直播不能用）\n"
+                "⏮️ 上一首：播超過 5 秒會先從頭重播，再按才回上一首\n"
+                "⏸️ 暫停 / ▶️ 繼續（按鈕文字會跟著變）　⏭️ 下一首\n"
+                "🔉 -10 / 🔊 +10　音量增減　📢 音量：輸入 0-100\n"
+                "🔄 模式：一般播放 → 單曲循環 → 隨機播放\n"
+                "🔀 打亂佇列　📋 佇列　📜 歷史紀錄　🌐 節點資訊\n"
+                "❤️ 最愛：把目前這首加入／移出你自己的最愛（只有你看得到回覆）\n"
+                "⏹️ 停止：停止播放並離開語音頻道"
             ),
             inline=False,
         )
         embed.add_field(
             name="佇列功能",
             value=(
-                "佇列可以翻頁查看全部歌曲。\n"
-                "也可以從當前頁面批量移除、清空佇列，或直接跳到指定歌曲。"
+                "📋 佇列可以翻頁查看全部歌曲，並在該頁批量移除、清空佇列（會先確認），或直接跳到指定歌曲。\n"
+                "佇列最多 500 首，超過的部分不會加入。"
+            ),
+            inline=False,
+        )
+        embed.add_field(
+            name="自動離開",
+            value=(
+                f"語音頻道只剩機器人超過 {ALONE_LEAVE_SECONDS // 60} 分鐘，"
+                f"或沒有歌可播超過 {IDLE_LEAVE_SECONDS // 60} 分鐘，機器人會自己離開。"
             ),
             inline=False,
         )
@@ -93,7 +109,7 @@ class MusicHelpPage:
             name="操作權限",
             value=(
                 "控制面板、音量、佇列、離開等操作只允許和機器人在同一個語音頻道的人使用。\n"
-                "如果機器人不在語音頻道，`/播放` 會以你目前所在的語音頻道為準。"
+                "如果機器人不在語音頻道，`/點歌` 會以你目前所在的語音頻道為準。"
             ),
             inline=False,
         )
@@ -133,7 +149,7 @@ class MusicPanelPage:
         embed = nextcord.Embed(title="目前正在播放的歌曲訊息", color=nextcord.Colour.blurple())
 
         if not self.state.current:
-            embed.description = "目前沒有正在播放的歌曲。"
+            embed.description = "❌ 目前沒有正在播放的歌曲。"
             return embed
 
         track = self.state.current.track
@@ -192,7 +208,7 @@ class MusicQueuePage:
         )
 
         if not page_items:
-            embed.add_field(name="佇列", value="目前佇列是空的。", inline=False)
+            embed.add_field(name="佇列", value="ℹ️ 目前佇列是空的。", inline=False)
             return embed
 
         lines = []
@@ -280,7 +296,7 @@ class MusicControlView(nextcord.ui.View):
 
         if not interaction.response.is_done():
             await interaction.response.send_message(
-                **component_kwargs(message_components("這個控制面板不屬於目前伺服器。"))
+                **component_kwargs(message_components("❌ 這個控制面板不屬於目前伺服器。"))
             )
         return False
 
@@ -409,7 +425,7 @@ class QueuePageView(nextcord.ui.View):
 
         if not interaction.response.is_done():
             await interaction.response.send_message(
-                **component_kwargs(message_components("這個佇列面板不屬於目前伺服器。"))
+                **component_kwargs(message_components("❌ 這個佇列面板不屬於目前伺服器。"))
             )
         return False
 
@@ -435,7 +451,7 @@ class QueuePageView(nextcord.ui.View):
         start, end = self.page_bounds
         page_items = state.queue[start:end]
         if not page_items:
-            await interaction.response.send_message(**component_kwargs(message_components("這一頁沒有可以移除的歌曲。")))
+            await interaction.response.send_message(**component_kwargs(message_components("❌ 這一頁沒有可以移除的歌曲。")))
             return
 
         await interaction.response.send_message(
@@ -454,7 +470,7 @@ class QueuePageView(nextcord.ui.View):
         start, end = self.page_bounds
         page_items = state.queue[start:end]
         if not page_items:
-            await interaction.response.send_message(**component_kwargs(message_components("這一頁沒有可以跳轉的歌曲。")))
+            await interaction.response.send_message(**component_kwargs(message_components("❌ 這一頁沒有可以跳轉的歌曲。")))
             return
 
         await interaction.response.send_message(
@@ -471,7 +487,7 @@ class QueuePageView(nextcord.ui.View):
     async def clear_queue(self, button: nextcord.ui.Button, interaction: Interaction):
         total = len(self.music.service.get_state(self.guild_id).queue)
         if total == 0:
-            await interaction.response.send_message(**component_kwargs(message_components("佇列已經是空的。")))
+            await interaction.response.send_message(**component_kwargs(message_components("ℹ️ 佇列已經是空的。")))
             return
 
         # 清空無法復原，先在同一則訊息上二次確認
@@ -576,13 +592,13 @@ class QueueJumpSelect(nextcord.ui.Select):
     async def callback(self, interaction: Interaction):
         player = self.music.service.get_player(interaction)
         if not player:
-            await interaction.response.send_message(**component_kwargs(message_components("我目前不在語音頻道。")))
+            await interaction.response.send_message(**component_kwargs(message_components("❌ 我目前不在語音頻道。")))
             return
 
         selected = self.music.service.jump_to_queue_index(self.guild_id, int(self.values[0]))
         if not selected:
             await interaction.response.edit_message(
-                **edit_kwargs(message_components("找不到這首歌，可能已經被移除。", clear_view=True))
+                **edit_kwargs(message_components("❌ 找不到這首歌，可能已經被移除。", clear_view=True))
             )
             return
 

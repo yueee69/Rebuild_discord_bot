@@ -114,6 +114,40 @@ class TruncateLabelTests(unittest.TestCase):
         self.assertTrue(text.endswith("…"))
 
 
+class QueueCapAndIdleTests(unittest.TestCase):
+    def test_trim_for_queue(self):
+        from features.music.music_service import MAX_QUEUE_SIZE
+
+        state = GuildMusicState()
+        state.queue = list(range(MAX_QUEUE_SIZE - 3))
+        kept, dropped = MusicService.trim_for_queue(state, list(range(10)))
+        self.assertEqual((len(kept), dropped), (3, 7))
+        kept, dropped = MusicService.trim_for_queue(state, list(range(10)), extra_slots=1)
+        self.assertEqual((len(kept), dropped), (4, 6))
+        state.queue = list(range(MAX_QUEUE_SIZE))
+        self.assertEqual(MusicService.trim_for_queue(state, [1, 2]), ([], 2))
+
+    def test_idle_logic(self):
+        from features.music.music_service import ALONE_LEAVE_SECONDS, IDLE_LEAVE_SECONDS
+
+        state = GuildMusicState()
+        ev = MusicService.evaluate_idle
+        self.assertIsNone(ev(state, True, 2, 1000))
+        # 沒人：到 ALONE 秒才離開；有人回來就重算
+        self.assertIsNone(ev(state, True, 0, 1000))
+        self.assertIsNone(ev(state, True, 0, 1000 + ALONE_LEAVE_SECONDS - 1))
+        self.assertIsNone(ev(state, True, 1, 1000 + ALONE_LEAVE_SECONDS))
+        self.assertIsNone(state.alone_since)
+        self.assertIsNone(ev(state, True, 0, 2000))
+        self.assertEqual(ev(state, True, 0, 2000 + ALONE_LEAVE_SECONDS), "alone")
+        # 有人但沒歌：到 IDLE 秒才離開
+        state = GuildMusicState()
+        self.assertIsNone(ev(state, False, 1, 5000))
+        self.assertEqual(ev(state, False, 1, 5000 + IDLE_LEAVE_SECONDS), "idle")
+        self.assertIsNone(ev(state, True, 1, 5000 + IDLE_LEAVE_SECONDS + 1))
+        self.assertIsNone(state.idle_since)
+
+
 class FavoriteViewTests(unittest.IsolatedAsyncioTestCase):
     async def test_page_components(self):
         from managers.favorite_song_manager import FavoriteSong
