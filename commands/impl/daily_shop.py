@@ -1,7 +1,7 @@
 import nextcord
 from nextcord import Interaction
 
-from commands.command_factory import daily_shop_factory
+from command_factory import daily_shop_factory
 
 from commands.base_command import Cog_Extension
 from core import constants
